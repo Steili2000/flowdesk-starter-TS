@@ -1,0 +1,557 @@
+{
+  "name": "[FlowDesk] Tag 02 · SLA-Bruecke (ausgebaut)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Tag 02 · Vom n8n-Regelwerk zum getesteten FlowDesk-Backend\n1. Starte heute erstmals deinen GitHub Codespace in 3 Einzel-Terminals (`make mock`, `make api-py` oder `make api-ts`, `make web`).\n2. Führe im Codespace `make n8n-url` aus und trage deine `https://<codespace>-8000.app.github.dev`-URL in **Konfiguration → `flowdesk_url`** ein (`http://localhost:8000` ist der Platzhalter).\n3. Teste `GET /health`, verbinde danach `GET /api/uebersicht` sowie `POST /api/anfragen/ANF-3001/sla-bewerten` und vergleiche das Ergebnis mit deiner Tag-01-n8n-Logik (danach `make n8n-privat`).\n\n**Ausbau:** Vorpruefung stoppt bei fehlendem Health-OK · Uebersicht & SLA parallel · Vergleich Tag01 vs Backend · 3 IF-Zweige. Vor Export flowdesk_url wieder auf http://localhost:8000!",
+        "height": 220,
+        "width": 600
+      },
+      "id": "9b586c37-8da7-4be1-97c6-bcc1eaec29bb",
+      "name": "Hinweis Tag 02",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -768,
+        -208
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "41dbd3cb-4469-470d-b8f0-ec5a577aba9c",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -768,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "63617a46-64c2-56b6-b250-523384756f6e",
+              "name": "flowdesk_url",
+              "value": "http://localhost:8000",
+              "type": "string"
+            },
+            {
+              "id": "32baed0d-0e13-5a80-b014-6146fde0adc4",
+              "name": "anfrage_id",
+              "value": "ANF-3001",
+              "type": "string"
+            },
+            {
+              "id": "c2eae59a-dea4-5311-8dfc-d5d5f03149d0",
+              "name": "geschaetzte_kosten_eur",
+              "value": 320,
+              "type": "number"
+            },
+            {
+              "id": "7eb0e0c1-d3b6-501d-8cf7-f5273b3737bf",
+              "name": "betreff",
+              "value": "Waermepumpe meldet WP-E04",
+              "type": "string"
+            },
+            {
+              "id": "24185bc2-c43c-5a27-af51-03791849fda0",
+              "name": "text",
+              "value": "Sicherheitsabschaltung aktiv, bitte sofort pruefen.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "1d1d4b2b-02de-41c9-adf9-ad907dfec185",
+      "name": "Konfiguration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -544,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.flowdesk_url }}/health",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "51798c09-bdcf-4898-9ba6-35a13e62d811",
+      "name": "FlowDesk Health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -304,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Vorpruefung: Health auswerten, Sicherheitsverdacht in n8n pruefen,\n// Felder fuer die FlowDesk-Aufrufe weiterreichen.\nconst cfg = $('Konfiguration').first().json;\nconst health = $input.first().json;\n\n// Kein stilles 'ok' mehr: Antwortet das Backend nicht sauber, stoppen wir hier.\nif (health.status !== 'ok') {\n  throw new Error(\n    `FlowDesk-Backend nicht erreichbar oder keine JSON-Antwort (status: ${health.status ?? 'fehlt'}). ` +\n    'Port 8000 public? flowdesk_url ohne \"/\" am Ende?'\n  );\n}\n\nconst SUCHWOERTER = ['wp-e04', 'sicherheitsabschaltung'];\nconst text = `${cfg.betreff ?? ''} ${cfg.text ?? ''}`.toLowerCase();\nconst treffer = SUCHWOERTER.filter((w) => text.includes(w));\n\nreturn [{\n  json: {\n    flowdesk_url: String(cfg.flowdesk_url).trim().replace(/\\/+$/, ''),\n    anfrage_id: cfg.anfrage_id,\n    geschaetzte_kosten_eur: Number(cfg.geschaetzte_kosten_eur),\n    health_status: health.status,\n    backend: health.backend ?? 'unbekannt',\n    n8n_sicherheitsverdacht: treffer.length > 0,\n    n8n_treffer: treffer,\n  },\n}];\n"
+      },
+      "id": "89310659-0a93-42a5-a2aa-89cbe2da3153",
+      "name": "JS Vorpruefung",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.flowdesk_url }}/api/uebersicht",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "50f0e8ea-4ff5-4cf4-936d-6af7f3b9ad3c",
+      "name": "FlowDesk Uebersicht",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        192,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.flowdesk_url }}/api/anfragen/{{ $json.anfrage_id }}/sla-bewerten",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"geschaetzte_kosten_eur\": {{ $json.geschaetzte_kosten_eur }}\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "b95d29b7-c2c3-47e4-9cc6-75d1a6f5b86a",
+      "name": "FlowDesk SLA bewerten",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        192,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Vergleich: Was haette die Tag-01-n8n-Logik entschieden – und was sagt das Backend?\nconst vor = $('JS Vorpruefung').first().json;\nconst be = $input.first().json; // Antwort von POST /sla-bewerten\n\nconst GRENZE = { Basis: 250, Komfort: 500, Kritisch: 500 };\nconst grenze = GRENZE[be.sla_klasse] ?? 250;\nconst kosten = vor.geschaetzte_kosten_eur;\n\n// Tag-01-Regeln (gestern im Canvas):\n//  Freigabe nur bei ungueltigem Vertrag ODER Kosten > Grenze\n//  Sicherheitsfall nur ueber die 2 Suchwoerter der Vorpruefung\nconst tag01_freigabe = !be.vertrag_gueltig || kosten > grenze;\nconst tag01_sicherheit = vor.n8n_sicherheitsverdacht;\n\nreturn [{\n  json: {\n    anfrage_id: be.anfrage_id,\n    sla_klasse: be.sla_klasse,\n    kosten_eur: kosten,\n    grenze_eur: grenze,\n    freigabe_tag01_n8n: tag01_freigabe,\n    freigabe_backend: be.freigabe_erforderlich,\n    freigabe_gleich: tag01_freigabe === be.freigabe_erforderlich,\n    sicherheit_tag01_n8n: tag01_sicherheit,\n    sicherheit_backend: be.sicherheitshinweis_pflicht,\n    sicherheit_gleich: tag01_sicherheit === be.sicherheitshinweis_pflicht,\n    eskalation_backend: be.eskalation_erforderlich,\n    begruendung_backend: be.begruendung,\n    // Bei Abweichung gilt das Backend (getestete Quelle der Wahrheit)\n    hinweis: (tag01_freigabe === be.freigabe_erforderlich && tag01_sicherheit === be.sicherheitshinweis_pflicht)\n      ? 'n8n-Tag-01-Logik und Backend stimmen ueberein.'\n      : 'Abweichung: Das Backend ist massgeblich – siehe begruendung_backend.',\n  },\n}];\n"
+      },
+      "id": "5804aeef-490d-4f99-8f71-dddfe8750a33",
+      "name": "Vergleich Tag01 vs Backend",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d16d3cbf-b56f-454b-9843-b6f91bf007e0",
+              "leftValue": "={{ $json.sicherheit_backend }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cc6c4048-e6af-4934-8e17-497e90f81bce",
+      "name": "Sicherheitshinweis?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fb673e62-b1d8-4e22-832b-4669df47f804",
+              "leftValue": "={{ $json.freigabe_backend }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1b82ba8e-ffd3-479f-93c1-47e199ad3a6c",
+      "name": "Freigabe noetig?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2fc74207-3d6f-4223-ac66-7e69e2ce5a3e",
+              "leftValue": "={{ $json.eskalation_backend }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ddaed122-f2c5-41fd-b08d-2f444dbf1630",
+      "name": "Eskalation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a88a0ef3-8f58-4ee5-b3d3-5b919eb81640",
+              "name": "route",
+              "value": "sofort_alarm",
+              "type": "string"
+            },
+            {
+              "id": "9bd4f974-76f7-4fdc-ac93-dd6330d8f748",
+              "name": "aktion",
+              "value": "Sicherheitshinweis an Techniker, Anlage nur nach Freigabe betreten",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "075f0e91-5532-46cd-abc9-b1c467fe1c03",
+      "name": "Sofort-Alarm (Sicherheit)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        976,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "19094046-2622-4d4c-9b39-f1a3ad679cbb",
+              "name": "route",
+              "value": "freigabe",
+              "type": "string"
+            },
+            {
+              "id": "3d95f939-c93a-4d59-a8b6-a12b8254c2c9",
+              "name": "aktion",
+              "value": "={{ 'Freigabe noetig: ' + $json.begruendung_backend }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "26bcab81-2919-4f77-8bcc-9fe9f2ad6cd8",
+      "name": "Freigabe einholen",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        976,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "61b86e18-a8ae-40da-bca0-49b6182e4f56",
+              "name": "route",
+              "value": "eskalation",
+              "type": "string"
+            },
+            {
+              "id": "c028ad0e-ac55-4a4e-9a2c-50cdf7337471",
+              "name": "aktion",
+              "value": "Ticket an Leitstand eskalieren",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "6469b2ac-9e33-42b4-9834-ce622c01ae7e",
+      "name": "Eskalation Leitstand",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        976,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2d8dfd94-b3d6-4be0-9ed6-865de44f9f40",
+              "name": "route",
+              "value": "standard_eingang",
+              "type": "string"
+            },
+            {
+              "id": "f60ffa1e-448a-4d19-8fac-507773246a81",
+              "name": "aktion",
+              "value": "Regulaere Bearbeitung im SLA",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "2d624bdb-352d-4e86-a731-820fcc9d8e69",
+      "name": "Standard-Eingang",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        976,
+        544
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Konfiguration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Konfiguration": {
+      "main": [
+        [
+          {
+            "node": "FlowDesk Health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FlowDesk Health": {
+      "main": [
+        [
+          {
+            "node": "JS Vorpruefung",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "JS Vorpruefung": {
+      "main": [
+        [
+          {
+            "node": "FlowDesk Uebersicht",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "FlowDesk SLA bewerten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FlowDesk SLA bewerten": {
+      "main": [
+        [
+          {
+            "node": "Vergleich Tag01 vs Backend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vergleich Tag01 vs Backend": {
+      "main": [
+        [
+          {
+            "node": "Sicherheitshinweis?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Freigabe noetig?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Eskalation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sicherheitshinweis?": {
+      "main": [
+        [
+          {
+            "node": "Sofort-Alarm (Sicherheit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Freigabe noetig?": {
+      "main": [
+        [
+          {
+            "node": "Freigabe einholen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eskalation?": {
+      "main": [
+        [
+          {
+            "node": "Eskalation Leitstand",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Standard-Eingang",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "4baaf281-438c-41eb-a4c9-b0fc66d37ba1",
+  "meta": {
+    "instanceId": "e665d2f4ef6dfe1df3aedcc12e41fc5336fa92052da18b33cacf8c59e5cb80a4"
+  },
+  "nodeGroups": [],
+  "id": "jj5RBPCQODY47v2X",
+  "tags": []
+}
