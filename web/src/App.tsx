@@ -20,7 +20,7 @@ interface Freigabe {
 }
 
 export function App() {
-  const [tab, setTab] = useState<"anfragen" | "chat" | "freigaben">("anfragen");
+  const [tab, setTab] = useState<"anfragen" | "chat" | "freigaben" | "melden">("anfragen");
   const [anfragen, setAnfragen] = useState<Anfrage[]>([]);
   const [freigaben, setFreigaben] = useState<Freigabe[]>([]);
   const [frage, setFrage] = useState("");
@@ -30,6 +30,82 @@ export function App() {
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState("");
   const abortRef = useRef<AbortController | null>(null);
+
+  const leereMeldung = () => ({
+    kunde_id: "",
+    anlage_id: "",
+    stoerungscode: "",
+    meldung: "",
+    zeitstempel: new Date().toISOString(),
+  });
+  const [form, setForm] = useState(leereMeldung);
+  const [secret, setSecret] = useState("");
+  const [meldeStatus, setMeldeStatus] = useState("");
+  const [meldeFehler, setMeldeFehler] = useState("");
+  const [sendet, setSendet] = useState(false);
+  const idemKey = useRef<string>(crypto.randomUUID());
+
+  const feldAendern = (feld: keyof ReturnType<typeof leereMeldung>, wert: string) => {
+    setForm((prev) => ({ ...prev, [feld]: wert }));
+    idemKey.current = crypto.randomUUID(); // geänderter Inhalt = neue Meldung
+  };
+
+  async function stoerungMelden(e: React.FormEvent) {
+    e.preventDefault();
+    if (sendet) return;
+    setMeldeStatus("");
+    setMeldeFehler("");
+    const leer = Object.entries(form).filter(([, v]) => !v.trim()).map(([k]) => k);
+    if (!secret.trim()) leer.push("secret");
+    if (leer.length) {
+      setMeldeFehler(`Bitte ausfüllen: ${leer.join(", ")}`);
+      return;
+    }
+    setSendet(true);
+    try {
+      const res = await fetch("/api/webhooks/stoerung", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-flowdesk-secret": secret,
+          "x-idempotency-key": idemKey.current,
+        },
+        body: JSON.stringify(form),
+      });
+      const daten = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        setMeldeFehler("Secret ungültig oder fehlt.");
+      } else if (!res.ok) {
+        const d = daten?.detail ?? daten?.fehler ?? daten?.error;
+        setMeldeFehler(`Fehler ${res.status}: ${typeof d === "string" ? d : "Meldung abgelehnt."}`);
+      } else if (daten.duplikat) {
+        setMeldeStatus(`Bereits verarbeitet: ${daten.anfrage_id} (Duplikat, nichts doppelt angelegt).`);
+        datenLaden();
+      } else {
+        setMeldeStatus(`Angelegt: ${daten.anfrage_id} (Priorität: ${daten.prioritaet}).`);
+        setForm(leereMeldung());
+        idemKey.current = crypto.randomUUID();
+        datenLaden();
+      }
+    } catch {
+      setMeldeFehler("Verbindung zum FlowDesk-Backend fehlgeschlagen.");
+    } finally {
+      setSendet(false);
+    }
+  }
+
+  const [suche, setSuche] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
+  const [filterPrio, setFilterPrio] = useState("");
+  const statusWerte = [...new Set(anfragen.map((a) => a.status))].sort();
+  const prioWerte = [...new Set(anfragen.map((a) => a.prioritaet))].sort();
+  const sucheNorm = suche.trim().toLowerCase();
+  const gefiltert = anfragen.filter(
+    (a) =>
+      (!filterStatus || a.status === filterStatus) &&
+      (!filterPrio || a.prioritaet === filterPrio) &&
+      (!sucheNorm || `${a.id} ${a.betreff} ${a.text}`.toLowerCase().includes(sucheNorm)),
+  );
 
   const datenLaden = () => {
     fetch("/api/anfragen").then((r) => r.json()).then(setAnfragen).catch(() => {});
@@ -105,6 +181,7 @@ export function App() {
           <button className={tab === "anfragen" ? "active" : ""} onClick={() => setTab("anfragen")}>Anfragen ({anfragen.length})</button>
           <button className={tab === "chat" ? "active" : ""} onClick={() => setTab("chat")}>KI-Chat & Wissen</button>
           <button className={tab === "freigaben" ? "active" : ""} onClick={() => setTab("freigaben")}>Freigaben ({freigaben.filter((f) => f.status === "offen").length})</button>
+          <button className={tab === "melden" ? "active" : ""} onClick={() => setTab("melden")}>Störung melden</button>
         </nav>
       </header>
 
@@ -150,6 +227,48 @@ export function App() {
                 </ul>
               </div>
             )}
+          </section>
+        )}
+
+        {tab === "melden" && (
+          <section className="card">
+            <div className="meta-row">
+              <h3>Störung melden &amp; Status</h3>
+              <button type="button" onClick={datenLaden}>Aktualisieren</button>
+            </div>
+            <form onSubmit={stoerungMelden} className="chat-form" style={{ flexDirection: "column", alignItems: "stretch" }}>
+              <input value={form.kunde_id} onChange={(e) => feldAendern("kunde_id", e.target.value)} placeholder="Kunden-ID" aria-label="Kunden-ID" />
+              <input value={form.anlage_id} onChange={(e) => feldAendern("anlage_id", e.target.value)} placeholder="Anlagen-ID" aria-label="Anlagen-ID" />
+              <input value={form.stoerungscode} onChange={(e) => feldAendern("stoerungscode", e.target.value)} placeholder="Störungscode (z. B. WP-E04)" aria-label="Störungscode" />
+              <input value={form.meldung} onChange={(e) => feldAendern("meldung", e.target.value)} placeholder="Meldung" aria-label="Meldung" />
+              <input value={form.zeitstempel} onChange={(e) => feldAendern("zeitstempel", e.target.value)} placeholder="Zeitstempel (ISO)" aria-label="Zeitstempel (ISO)" />
+              <input type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Webhook-Secret" aria-label="Webhook-Secret" />
+              <button type="submit" disabled={sendet}>Störung melden</button>
+            </form>
+            {meldeStatus && <p className="status">{meldeStatus}</p>}
+            {meldeFehler && <p className="error" role="alert">{meldeFehler}</p>}
+            <h3>Statusliste</h3>
+            <div className="chat-form">
+              <input value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Suche (ID, Betreff, Text)" aria-label="Anfragen durchsuchen" />
+              <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Nach Status filtern">
+                <option value="">Alle Status</option>
+                {statusWerte.map((w) => <option key={w} value={w}>{w}</option>)}
+              </select>
+              <select value={filterPrio} onChange={(e) => setFilterPrio(e.target.value)} aria-label="Nach Priorität filtern">
+                <option value="">Alle Prioritäten</option>
+                {prioWerte.map((w) => <option key={w} value={w}>{w}</option>)}
+              </select>
+            </div>
+            <p className="status" aria-live="polite">{gefiltert.length} von {anfragen.length} Anfragen</p>
+            {gefiltert.length === 0 && <p className="status">Keine Anfrage entspricht dem Filter.</p>}
+            {gefiltert.map((a) => (
+              <div key={a.id} className="meta-row">
+                <span className="badge">{a.id}</span>
+                <span>{a.betreff}</span>
+                <span className="status">{a.status}</span>
+                <span className={`prio prio-${a.prioritaet}`}>{a.prioritaet}</span>
+              </div>
+            ))}
           </section>
         )}
 
