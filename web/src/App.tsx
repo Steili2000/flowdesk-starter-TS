@@ -19,6 +19,9 @@ interface Freigabe {
   status: string;
 }
 
+const KUNDEN_IDS = ["K-101", "K-102", "K-103"];
+const STOERUNGSCODES = ["WP-E04", "NOT-AUS", "SM-12", "KD-75"];
+
 export function App() {
   const [tab, setTab] = useState<"anfragen" | "chat" | "freigaben" | "melden">("anfragen");
   const [anfragen, setAnfragen] = useState<Anfrage[]>([]);
@@ -237,12 +240,36 @@ export function App() {
               <button type="button" onClick={datenLaden}>Aktualisieren</button>
             </div>
             <form onSubmit={stoerungMelden} className="chat-form" style={{ flexDirection: "column", alignItems: "stretch" }}>
-              <input value={form.kunde_id} onChange={(e) => feldAendern("kunde_id", e.target.value)} placeholder="Kunden-ID" aria-label="Kunden-ID" />
-              <input value={form.anlage_id} onChange={(e) => feldAendern("anlage_id", e.target.value)} placeholder="Anlagen-ID" aria-label="Anlagen-ID" />
-              <input value={form.stoerungscode} onChange={(e) => feldAendern("stoerungscode", e.target.value)} placeholder="Störungscode (z. B. WP-E04)" aria-label="Störungscode" />
-              <input value={form.meldung} onChange={(e) => feldAendern("meldung", e.target.value)} placeholder="Meldung" aria-label="Meldung" />
-              <input value={form.zeitstempel} onChange={(e) => feldAendern("zeitstempel", e.target.value)} placeholder="Zeitstempel (ISO)" aria-label="Zeitstempel (ISO)" />
-              <input type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Webhook-Secret" aria-label="Webhook-Secret" />
+              <label>
+                Kunden-ID
+                <select value={form.kunde_id} onChange={(e) => feldAendern("kunde_id", e.target.value)}>
+                  <option value="">Bitte wählen</option>
+                  {KUNDEN_IDS.map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+              </label>
+              <label>
+                Anlagen-ID
+                <input value={form.anlage_id} onChange={(e) => feldAendern("anlage_id", e.target.value)} placeholder="Anlagen-ID" />
+              </label>
+              <label>
+                Störungscode
+                <select value={form.stoerungscode} onChange={(e) => feldAendern("stoerungscode", e.target.value)}>
+                  <option value="">Bitte wählen</option>
+                  {STOERUNGSCODES.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </label>
+              <label>
+                Meldung
+                <input value={form.meldung} onChange={(e) => feldAendern("meldung", e.target.value)} placeholder="Meldung" />
+              </label>
+              <label>
+                Zeitstempel (ISO)
+                <input value={form.zeitstempel} onChange={(e) => feldAendern("zeitstempel", e.target.value)} placeholder="Zeitstempel (ISO)" />
+              </label>
+              <label>
+                Webhook-Secret
+                <input type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Webhook-Secret" />
+              </label>
               <button type="submit" disabled={sendet}>Störung melden</button>
             </form>
             {meldeStatus && <p className="status">{meldeStatus}</p>}
@@ -262,7 +289,7 @@ export function App() {
             <p className="status" aria-live="polite">{gefiltert.length} von {anfragen.length} Anfragen</p>
             {gefiltert.length === 0 && <p className="status">Keine Anfrage entspricht dem Filter.</p>}
             {gefiltert.map((a) => (
-              <div key={a.id} className="meta-row">
+              <div key={a.id} className="status-zeile">
                 <span className="badge">{a.id}</span>
                 <span>{a.betreff}</span>
                 <span className="status">{a.status}</span>
