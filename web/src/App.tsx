@@ -19,7 +19,18 @@ interface Freigabe {
   status: string;
 }
 
-const KUNDEN_IDS = ["K-101", "K-102", "K-103"];
+interface TriageErgebnis {
+  kategorie: string;
+  prioritaet: string;
+  zusammenfassung: string;
+  naechster_schritt: string;
+  modell?: string;
+  input_tokens: number;
+  output_tokens: number;
+  kosten_usd: number;
+}
+
+const KUNDEN_IDS =["K-101", "K-102", "K-103"];
 const STOERUNGSCODES = ["WP-E04", "NOT-AUS", "SM-12", "KD-75"];
 
 export function App() {
@@ -94,6 +105,33 @@ export function App() {
       setMeldeFehler("Verbindung zum FlowDesk-Backend fehlgeschlagen.");
     } finally {
       setSendet(false);
+    }
+  }
+
+  const [triage, setTriage] = useState<Record<string, TriageErgebnis>>({});
+  const [triageLaeuft, setTriageLaeuft] = useState<string | null>(null);
+  const [triageFehler, setTriageFehler] = useState<Record<string, string>>({});
+
+  async function triagieren(id: string) {
+    if (triageLaeuft) return;
+    setTriageLaeuft(id);
+    setTriageFehler((prev) => ({ ...prev, [id]: "" }));
+    try {
+      const res = await fetch(`/api/anfragen/${encodeURIComponent(id)}/triage`, { method: "POST" });
+      const daten = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const d = daten?.detail ?? daten?.fehler ?? daten?.error;
+        setTriageFehler((prev) => ({
+          ...prev,
+          [id]: `Fehler ${res.status}: ${typeof d === "string" ? d : "Triage fehlgeschlagen."}`,
+        }));
+      } else {
+        setTriage((prev) => ({ ...prev, [id]: daten as TriageErgebnis }));
+      }
+    } catch {
+      setTriageFehler((prev) => ({ ...prev, [id]: "Verbindung zum FlowDesk-Backend fehlgeschlagen." }));
+    } finally {
+      setTriageLaeuft(null);
     }
   }
 
@@ -199,6 +237,23 @@ export function App() {
                 </div>
                 <h3>{a.betreff}</h3>
                 <p>{a.text}</p>
+                <button type="button" onClick={() => triagieren(a.id)} disabled={triageLaeuft !== null}>
+                  {triageLaeuft === a.id ? "Läuft…" : triage[a.id] ? "Erneut triagieren" : "KI-Triage"}
+                </button>
+                {triageFehler[a.id] && <p className="error" role="alert">{triageFehler[a.id]}</p>}
+                {triage[a.id] && (
+                  <div className="triage">
+                    <p>
+                      <strong>Kategorie:</strong> {triage[a.id].kategorie}{" "}
+                      <span className={`prio prio-${triage[a.id].prioritaet}`}>{triage[a.id].prioritaet}</span>
+                    </p>
+                    <p><strong>Zusammenfassung:</strong> {triage[a.id].zusammenfassung}</p>
+                    <p><strong>Nächster Schritt:</strong> {triage[a.id].naechster_schritt}</p>
+                    <p className="status">
+                      Tokens: {triage[a.id].input_tokens} ein / {triage[a.id].output_tokens} aus · Kosten: ${Number(triage[a.id].kosten_usd).toFixed(4)}
+                    </p>
+                  </div>
+                )}
               </article>
             ))}
           </section>
