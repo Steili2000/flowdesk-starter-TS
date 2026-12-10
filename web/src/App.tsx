@@ -45,6 +45,8 @@ interface N8nErgebnis {
 }
 
 const KUNDEN_IDS =["K-101", "K-102", "K-103"];
+// Anlagen aus den Seed-Verträgen (data/seed): NW-800 (K-101), SMG-4 (K-102), KZ-12 (K-103), KD-75 (K-104)
+const ANLAGEN_IDS = ["NW-800-HH1", "SMG-4", "KZ-12", "KD-75"];
 const STOERUNGSCODES = ["WP-E04", "NOT-AUS", "SM-12", "KD-75"];
 
 export function App() {
@@ -67,7 +69,6 @@ export function App() {
     zeitstempel: new Date().toISOString(),
   });
   const [form, setForm] = useState(leereMeldung);
-  const [secret, setSecret] = useState("");
   const [meldeStatus, setMeldeStatus] = useState("");
   const [meldeFehler, setMeldeFehler] = useState("");
   const [sendet, setSendet] = useState(false);
@@ -84,7 +85,6 @@ export function App() {
     setMeldeStatus("");
     setMeldeFehler("");
     const leer = Object.entries(form).filter(([, v]) => !v.trim()).map(([k]) => k);
-    if (!secret.trim()) leer.push("secret");
     if (leer.length) {
       setMeldeFehler(`Bitte ausfüllen: ${leer.join(", ")}`);
       return;
@@ -95,14 +95,13 @@ export function App() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-flowdesk-secret": secret,
           "x-idempotency-key": idemKey.current,
         },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, zeitstempel: new Date().toISOString() }), // Zeitpunkt der Meldung, nicht des Seitenaufrufs
       });
       const daten = await res.json().catch(() => ({}));
       if (res.status === 401) {
-        setMeldeFehler("Secret ungültig oder fehlt.");
+        setMeldeFehler("Secret ungültig oder fehlt (WEBHOOK_SECRET der Umgebung prüfen).");
       } else if (!res.ok) {
         const d = daten?.detail ?? daten?.fehler ?? daten?.error;
         setMeldeFehler(`Fehler ${res.status}: ${typeof d === "string" ? d : "Meldung abgelehnt."}`);
@@ -345,12 +344,11 @@ export function App() {
         )}
 
         {tab === "melden" && (
+          <div style={{ display: "grid", gap: "16px" }}>
           <section className="card">
-            <div className="meta-row">
-              <h3>Störung melden &amp; Status</h3>
-              <button type="button" onClick={datenLaden}>Aktualisieren</button>
-            </div>
+            <h3>Neue Meldung</h3>
             <form onSubmit={stoerungMelden} className="chat-form" style={{ flexDirection: "column", alignItems: "stretch" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px" }}>
               <label>
                 Kunden-ID
                 <select value={form.kunde_id} onChange={(e) => feldAendern("kunde_id", e.target.value)}>
@@ -360,7 +358,10 @@ export function App() {
               </label>
               <label>
                 Anlagen-ID
-                <input value={form.anlage_id} onChange={(e) => feldAendern("anlage_id", e.target.value)} placeholder="Anlagen-ID" />
+                <select value={form.anlage_id} onChange={(e) => feldAendern("anlage_id", e.target.value)}>
+                  <option value="">Bitte wählen</option>
+                  {ANLAGEN_IDS.map((a) => <option key={a} value={a}>{a}</option>)}
+                </select>
               </label>
               <label>
                 Störungscode
@@ -369,23 +370,29 @@ export function App() {
                   {STOERUNGSCODES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </label>
+              </div>
               <label>
                 Meldung
-                <input value={form.meldung} onChange={(e) => feldAendern("meldung", e.target.value)} placeholder="Meldung" />
+                <textarea
+                  value={form.meldung}
+                  onChange={(e) => feldAendern("meldung", e.target.value)}
+                  placeholder="Meldung"
+                  rows={5}
+                  style={{ padding: "10px", border: "1px solid var(--rule)", borderRadius: "6px", fontSize: "15px", fontFamily: "inherit", background: "#fff", resize: "vertical" }}
+                />
               </label>
-              <label>
-                Zeitstempel (ISO)
-                <input value={form.zeitstempel} onChange={(e) => feldAendern("zeitstempel", e.target.value)} placeholder="Zeitstempel (ISO)" />
-              </label>
-              <label>
-                Webhook-Secret
-                <input type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Webhook-Secret" />
-              </label>
-              <button type="submit" disabled={sendet}>Störung melden</button>
+              <div style={{ display: "flex", gap: "12px" }}>
+                <button type="submit" disabled={sendet}>Meldung senden</button>
+                <button type="button" onClick={datenLaden}>Aktualisieren</button>
+              </div>
             </form>
             {meldeStatus && <p className="status">{meldeStatus}</p>}
             {meldeFehler && <p className="error" role="alert">{meldeFehler}</p>}
-            <h3>Kundenmail über n8n + KI (Web-UI → n8n)</h3>
+          </section>
+
+          <section className="card">
+            <h3>Störung per Mail senden</h3>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "1.5rem", alignItems: "start" }}>
             <form onSubmit={n8nSenden} className="chat-form" style={{ flexDirection: "column", alignItems: "stretch" }}>
               <label>
                 n8n-Webhook-URL
@@ -399,7 +406,9 @@ export function App() {
               </label>
               <label>
                 Anlagen-ID
-                <input value={n8nForm.anlage_id} onChange={(e) => setN8nForm((p) => ({ ...p, anlage_id: e.target.value }))} />
+                <select value={n8nForm.anlage_id} onChange={(e) => setN8nForm((p) => ({ ...p, anlage_id: e.target.value }))}>
+                  {ANLAGEN_IDS.map((a) => <option key={a} value={a}>{a}</option>)}
+                </select>
               </label>
               <label>
                 Betreff
@@ -411,18 +420,26 @@ export function App() {
               </label>
               <button type="submit" disabled={n8nSendet}>{n8nSendet ? "KI triagiert …" : "An n8n senden"}</button>
             </form>
+            <div aria-live="polite">
+            <h4>Ergebnis</h4>
+            {!n8nErgebnis && !n8nFehler && <p className="status">{n8nSendet ? "KI triagiert …" : "Nach dem Senden erscheint hier das Ergebnis."}</p>}
             {n8nErgebnis && (
-              <div className="status" role="status">
-                <p>
-                  Ticket <strong>{n8nErgebnis.anfrage_id}</strong> angelegt · Kategorie: {n8nErgebnis.kategorie} ·{" "}
-                  <span className={`prio prio-${n8nErgebnis.prioritaet}`}>{n8nErgebnis.prioritaet}</span> · Weg: {n8nErgebnis.routing_weg}
-                </p>
-                <p>{n8nErgebnis.zusammenfassung}</p>
-                <p>Nächster Schritt: {n8nErgebnis.naechster_schritt}</p>
-                {n8nErgebnis.kosten_10k_usd !== undefined && <p>Geschätzte Kosten pro 10.000 Anfragen: {n8nErgebnis.kosten_10k_usd} USD</p>}
-              </div>
+              <ul className="status" role="status" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.6rem" }}>
+                <li><strong>Ticket:</strong> {n8nErgebnis.anfrage_id} angelegt</li>
+                <li><strong>Priorität:</strong> <span className={`prio prio-${n8nErgebnis.prioritaet}`}>{n8nErgebnis.prioritaet}</span></li>
+                <li><strong>Kategorie:</strong> {n8nErgebnis.kategorie}</li>
+                <li><strong>Weg:</strong> {n8nErgebnis.routing_weg}</li>
+                <li><strong>Zusammenfassung:</strong> {n8nErgebnis.zusammenfassung}</li>
+                <li><strong>Nächster Schritt:</strong> {n8nErgebnis.naechster_schritt}</li>
+                {n8nErgebnis.kosten_10k_usd !== undefined && <li><strong>Kosten pro 10.000 Anfragen:</strong> {n8nErgebnis.kosten_10k_usd} USD</li>}
+              </ul>
             )}
             {n8nFehler && <p className="error" role="alert">{n8nFehler}</p>}
+            </div>
+            </div>
+          </section>
+
+          <section className="card">
             <h3>Statusliste</h3>
             <div className="chat-form">
               <input value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Suche (ID, Betreff, Text)" aria-label="Anfragen durchsuchen" />
@@ -446,6 +463,7 @@ export function App() {
               </div>
             ))}
           </section>
+          </div>
         )}
 
         {tab === "freigaben" && (
