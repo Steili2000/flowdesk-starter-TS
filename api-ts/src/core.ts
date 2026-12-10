@@ -148,6 +148,19 @@ export function hmacSignatur(raw: string, secret?: string): string {
   return "sha256=" + crypto.createHmac("sha256", s).update(raw).digest("hex");
 }
 
+// Kategorie/Priorität: Werte aus der KI-Triage (n8n) werden validiert und übernommen.
+// Nur wenn sie fehlen (z. B. Web-Formular), greift die Code-Regel als Fallback.
+export function stoerungKlassifizieren(code: string, payload: Record<string, any>): { kategorie: string; prioritaet: string } {
+  const kat = String(payload.kategorie ?? "").trim().toLowerCase();
+  const prio = String(payload.prioritaet ?? "").trim().toLowerCase();
+  if (kat && !ERLAUBTE_KATEGORIEN.has(kat)) throw new Error("VALID_422:kategorie");
+  if (prio && !ERLAUBTE_PRIORITAETEN.has(prio)) throw new Error("VALID_422:prioritaet");
+  return {
+    kategorie: kat || "stoerung",
+    prioritaet: prio || (["WP-E04", "NOT-AUS"].includes(code) ? "kritisch" : "hoch"),
+  };
+}
+
 export function stoerungWebhook(
   db: DatabaseSync,
   payload: Record<string, any>,
@@ -179,15 +192,16 @@ export function stoerungWebhook(
 
   const id = `ANF-WH-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
   const code = String(payload.stoerungscode).toUpperCase();
-  const prio = ["WP-E04", "NOT-AUS"].includes(code) ? "kritisch" : "hoch";
+  const { kategorie, prioritaet: prio } = stoerungKlassifizieren(code, payload);
   db.prepare(
-    "INSERT INTO anfragen (id, kunde_id, vertrag_id, quelle, betreff, text, kategorie, prioritaet, status, idempotency_key, erstellt_am) VALUES (?, ?, ?, 'webhook', ?, ?, 'stoerung', ?, 'neu', ?, ?)"
+    "INSERT INTO anfragen (id, kunde_id, vertrag_id, quelle, betreff, text, kategorie, prioritaet, status, idempotency_key, erstellt_am) VALUES (?, ?, ?, 'webhook', ?, ?, ?, ?, 'neu', ?, ?)"
   ).run(
     id,
     payload.kunde_id,
     vertrag?.id ?? null,
     `Webhook-Störung ${code} (${payload.anlage_id})`,
     String(payload.meldung),
+    kategorie,
     prio,
     opts.idempotencyKey ?? null,
     new Date().toISOString()

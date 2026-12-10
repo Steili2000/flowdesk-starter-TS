@@ -26,6 +26,7 @@ button.stop { background: #a83232; }
 .prio-kritisch { background: #fcecec; color: #a83232; }
 .prio-hoch { background: #fdf3e7; color: var(--amber); }
 .prio-normal { background: #e7f4ee; color: var(--green); }
+.prio-niedrig { background: #e9edf2; color: #5b6676; }
 .ai-notice { background: #efeaf6; border-left: 4px solid var(--violet); padding: 10px 12px; margin-bottom: 12px; font-size: 13px; }
 .chat-form { display: flex; gap: 8px; margin-bottom: 10px; }
 .chat-form input, .chat-form select { flex: 1; padding: 10px; border: 1px solid var(--rule); border-radius: 6px; font-size: 15px; font-family: inherit; background: #fff; }

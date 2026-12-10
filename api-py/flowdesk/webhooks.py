@@ -32,6 +32,21 @@ def hmac_signatur_berechnen(raw_body: bytes, secret: str | None = None) -> str:
     return "sha256=" + hmac.new(s, raw_body, hashlib.sha256).hexdigest()
 
 
+ERLAUBTE_KATEGORIEN = {"stoerung", "wartung", "vertrag", "ersatzteil", "sonstiges"}
+ERLAUBTE_PRIORITAETEN = {"kritisch", "hoch", "normal", "niedrig"}
+
+
+def stoerung_klassifizieren(code: str, payload: dict[str, Any]) -> tuple[str, str]:
+    """Übernimmt validierte KI-Werte (n8n); nur ohne Angabe greift die Code-Regel als Fallback."""
+    kat = str(payload.get("kategorie") or "").strip().lower()
+    prio = str(payload.get("prioritaet") or "").strip().lower()
+    if kat and kat not in ERLAUBTE_KATEGORIEN:
+        raise WebhookValidierungsFehler(f"Ungültige kategorie: {kat}")
+    if prio and prio not in ERLAUBTE_PRIORITAETEN:
+        raise WebhookValidierungsFehler(f"Ungültige prioritaet: {prio}")
+    return kat or "stoerung", prio or ("kritisch" if code in {"WP-E04", "NOT-AUS"} else "hoch")
+
+
 def stoerung_webhook_verarbeiten(
     conn: sqlite3.Connection,
     payload: dict[str, Any],
@@ -89,18 +104,19 @@ def stoerung_webhook_verarbeiten(
     vertrag = conn.execute("SELECT id FROM vertraege WHERE kunde_id = ? LIMIT 1", (payload["kunde_id"],)).fetchone()
     anfrage_id = f"ANF-WH-{uuid.uuid4().hex[:6].upper()}"
     code = str(payload["stoerungscode"]).upper()
-    prioritaet = "kritisch" if code in {"WP-E04", "NOT-AUS"} else "hoch"
+    kategorie, prioritaet = stoerung_klassifizieren(code, payload)
     betreff = f"Webhook-Störung {code} ({payload['anlage_id']})"
 
     conn.execute(
         "INSERT INTO anfragen (id, kunde_id, vertrag_id, quelle, betreff, text, kategorie, prioritaet, status, idempotency_key, erstellt_am) "
-        "VALUES (?, ?, ?, 'webhook', ?, ?, 'stoerung', ?, 'neu', ?, ?)",
+        "VALUES (?, ?, ?, 'webhook', ?, ?, ?, ?, 'neu', ?, ?)",
         (
             anfrage_id,
             payload["kunde_id"],
             vertrag["id"] if vertrag else None,
             betreff,
             str(payload["meldung"]),
+            kategorie,
             prioritaet,
             idempotency_key,
             datetime.now(timezone.utc).isoformat(),
