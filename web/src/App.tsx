@@ -30,6 +30,20 @@ interface TriageErgebnis {
   kosten_usd: number;
 }
 
+interface N8nErgebnis {
+  ok: boolean;
+  anfrage_id?: string;
+  kategorie?: string;
+  prioritaet?: string;
+  zusammenfassung?: string;
+  naechster_schritt?: string;
+  routing_weg?: string;
+  kosten_10k_usd?: number;
+  quelle?: string;
+  fehler?: string;
+  hinweis?: string;
+}
+
 const KUNDEN_IDS =["K-101", "K-102", "K-103"];
 const STOERUNGSCODES = ["WP-E04", "NOT-AUS", "SM-12", "KD-75"];
 
@@ -105,6 +119,48 @@ export function App() {
       setMeldeFehler("Verbindung zum FlowDesk-Backend fehlgeschlagen.");
     } finally {
       setSendet(false);
+    }
+  }
+
+  // Web-UI → n8n KI-Brücke (Tag 04 Übung 4): Webhook-URL ist keine Geheimnis-Ressource, bleibt im Browser.
+  const [n8nUrl, setN8nUrl] = useState(() => localStorage.getItem("flowdesk_n8n_url") ?? "");
+  const [n8nForm, setN8nForm] = useState({ kunde_id: "K-101", anlage_id: "NW-800-HH1", betreff: "", text: "" });
+  const [n8nSendet, setN8nSendet] = useState(false);
+  const [n8nErgebnis, setN8nErgebnis] = useState<N8nErgebnis | null>(null);
+  const [n8nFehler, setN8nFehler] = useState("");
+
+  async function n8nSenden(e: React.FormEvent) {
+    e.preventDefault();
+    if (n8nSendet) return;
+    setN8nFehler("");
+    setN8nErgebnis(null);
+    if (!/^https?:\/\//.test(n8nUrl.trim())) {
+      setN8nFehler("Bitte eine gültige Webhook-URL (https://…/webhook/…) eintragen.");
+      return;
+    }
+    if (!n8nForm.text.trim()) {
+      setN8nFehler("Bitte eine Nachricht eingeben.");
+      return;
+    }
+    localStorage.setItem("flowdesk_n8n_url", n8nUrl.trim());
+    setN8nSendet(true);
+    try {
+      // Bewusst OHNE Content-Type-Header: text/plain = "einfacher" Request, kein CORS-Preflight.
+      const res = await fetch(n8nUrl.trim(), { method: "POST", body: JSON.stringify(n8nForm) });
+      const daten = (await res.json().catch(() => ({}))) as N8nErgebnis;
+      if (res.status === 422) {
+        setN8nFehler(`Briefschlitz blockiert: ${daten.fehler ?? "KI-Antwort entspricht nicht dem Schema."} (kein Ticket gespeichert)`);
+      } else if (!res.ok || !daten.ok) {
+        setN8nFehler(`Fehler ${res.status}: ${daten.fehler ?? "n8n-Workflow fehlgeschlagen."}${daten.hinweis ? " – " + daten.hinweis : ""}`);
+      } else {
+        setN8nErgebnis(daten);
+        setN8nForm((prev) => ({ ...prev, betreff: "", text: "" }));
+        datenLaden();
+      }
+    } catch {
+      setN8nFehler("n8n nicht erreichbar (URL prüfen, Workflow aktiv? Test-URL nur nach 'Listen for test event').");
+    } finally {
+      setN8nSendet(false);
     }
   }
 
@@ -329,6 +385,44 @@ export function App() {
             </form>
             {meldeStatus && <p className="status">{meldeStatus}</p>}
             {meldeFehler && <p className="error" role="alert">{meldeFehler}</p>}
+            <h3>Kundenmail über n8n + KI (Web-UI → n8n)</h3>
+            <form onSubmit={n8nSenden} className="chat-form" style={{ flexDirection: "column", alignItems: "stretch" }}>
+              <label>
+                n8n-Webhook-URL
+                <input value={n8nUrl} onChange={(e) => setN8nUrl(e.target.value)} placeholder="https://…/webhook/flowdesk-webui-ki-muster" />
+              </label>
+              <label>
+                Kunden-ID
+                <select value={n8nForm.kunde_id} onChange={(e) => setN8nForm((p) => ({ ...p, kunde_id: e.target.value }))}>
+                  {KUNDEN_IDS.map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+              </label>
+              <label>
+                Anlagen-ID
+                <input value={n8nForm.anlage_id} onChange={(e) => setN8nForm((p) => ({ ...p, anlage_id: e.target.value }))} />
+              </label>
+              <label>
+                Betreff
+                <input value={n8nForm.betreff} onChange={(e) => setN8nForm((p) => ({ ...p, betreff: e.target.value }))} placeholder="Betreff" />
+              </label>
+              <label>
+                Nachricht
+                <input value={n8nForm.text} onChange={(e) => setN8nForm((p) => ({ ...p, text: e.target.value }))} placeholder="Kundenmail / Störungsbeschreibung" />
+              </label>
+              <button type="submit" disabled={n8nSendet}>{n8nSendet ? "KI triagiert …" : "An n8n senden"}</button>
+            </form>
+            {n8nErgebnis && (
+              <div className="status" role="status">
+                <p>
+                  Ticket <strong>{n8nErgebnis.anfrage_id}</strong> angelegt · Kategorie: {n8nErgebnis.kategorie} ·{" "}
+                  <span className={`prio prio-${n8nErgebnis.prioritaet}`}>{n8nErgebnis.prioritaet}</span> · Weg: {n8nErgebnis.routing_weg}
+                </p>
+                <p>{n8nErgebnis.zusammenfassung}</p>
+                <p>Nächster Schritt: {n8nErgebnis.naechster_schritt}</p>
+                {n8nErgebnis.kosten_10k_usd !== undefined && <p>Geschätzte Kosten pro 10.000 Anfragen: {n8nErgebnis.kosten_10k_usd} USD</p>}
+              </div>
+            )}
+            {n8nFehler && <p className="error" role="alert">{n8nFehler}</p>}
             <h3>Statusliste</h3>
             <div className="chat-form">
               <input value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Suche (ID, Betreff, Text)" aria-label="Anfragen durchsuchen" />

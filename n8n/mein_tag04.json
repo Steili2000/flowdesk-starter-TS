@@ -1,119 +1,227 @@
 {
-  "name": "[FlowDesk] Tag 04 · Übung 3 Startpunkt Kundenmail-Router (nativ → FlowDesk)",
+  "name": "[FlowDesk] Tag 04 · Übung 4 Web-UI → n8n KI-Brücke",
   "nodes": [
     {
       "parameters": {
-        "content": "## Tag 04 · Übung 3: Kundenmail-Router mit nativem OpenAI-Node → FlowDesk Web-UI\n1. **Codespace & FlowDesk verbinden:** Starte **`make start`**, stelle Port **`8000`** im Reiter **PORTS** auf **Public**, trage deine *Forwarded Address* in **`FlowDesk-Konfig` → `flowdesk_url`** ein (Schrägstrich am Ende wird automatisch entfernt) und öffne Port **`5173`** über das **Weltkugel-Symbol** (FlowDesk Web-UI).\n2. **OpenAI-Credential wählen:** Öffne **`OpenAI Triage (nativ)`** und wähle im Dropdown dein **cimdata OpenAI-Credential** aus.\n3. **Live-Durchlauf im Browser:** Klicke auf **Execute workflow** → dein Browser öffnet das Formular *„Nordwerk Kundenmail-Eingang“* → schicke eine unordentliche Kundenmail ab → sofort erscheint die Bestätigung im Browser UND die neue Karte im FlowDesk Web-UI (`5173`)!\n4. **Nachmittags-Ausbau (`13:45–14:40`):** Ergänze hinter `Briefschlitz & Aufbereitung` die Weiche **`Briefschlitz OK?`** (`If` auf `schema_ok === true`) sowie die **`Prioritaet-Weiche`** (`Switch`: `kritisch` / `hoch` / `normal` / `niedrig`) und speichere deinen Stand als `n8n/mein_tag04.json`. Danach Port **`8000`** wieder auf **Private** stellen!",
-        "height": 295,
-        "width": 940
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "704c2743-d1c0-5ac4-9a7a-28df803dce90",
+              "leftValue": "={{ $json.schema_ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       },
-      "id": "e3cc88ec-ed56-4d4f-bfcb-89e4b4e620ab",
-      "name": "Hinweis Tag 04 Uebung 3",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        -560,
-        -336
-      ]
+      "id": "093997db-6617-4311-a055-4f7be81ba382",
+      "name": "Briefschlitz OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [528, 208]
     },
     {
       "parameters": {
-        "formTitle": "Nordwerk Kundenmail-Eingang",
-        "formDescription": "Schicke eine unordentliche Kundenmail an den KI-Router – OpenAI klassifiziert sie und FlowDesk legt live das Ticket an!",
-        "formFields": {
+        "rules": {
           "values": [
             {
-              "fieldLabel": "Kunde",
-              "fieldType": "dropdown",
-              "defaultValue": "K-101",
-              "fieldOptions": {
-                "values": [
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
                   {
-                    "option": "K-101"
-                  },
-                  {
-                    "option": "K-102"
-                  },
-                  {
-                    "option": "K-103"
+                    "id": "9554a458-fed1-5578-a468-ce5d366d3dd6",
+                    "leftValue": "={{ $json.prioritaet }}",
+                    "rightValue": "kritisch",
+                    "operator": { "type": "string", "operation": "equals" }
                   }
-                ]
+                ],
+                "combinator": "and"
               },
-              "requiredField": true
+              "renameOutput": true,
+              "outputKey": "kritisch"
             },
             {
-              "fieldLabel": "Anlage",
-              "placeholder": "z. B. NW-800-HH1",
-              "defaultValue": "NW-800-HH1",
-              "requiredField": true
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "7745b94f-4b9c-5a5e-a136-bfc97286f52a",
+                    "leftValue": "={{ $json.prioritaet }}",
+                    "rightValue": "hoch",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "hoch"
             },
             {
-              "fieldLabel": "Betreff",
-              "placeholder": "z. B. WP-E04 Uebertemperatur an Waermepumpe",
-              "requiredField": true
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "892340cd-0bb6-5429-952f-3e349249a92e",
+                    "leftValue": "={{ $json.prioritaet }}",
+                    "rightValue": "normal",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "normal"
             },
             {
-              "fieldLabel": "Mailtext",
-              "fieldType": "textarea",
-              "placeholder": "Schreibe oder kopiere eine unordentliche Kundenmail hinein...",
-              "requiredField": true
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "bcc3dbe1-1da7-5682-9a7a-c4b2939f57c0",
+                    "leftValue": "={{ $json.prioritaet }}",
+                    "rightValue": "niedrig",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "niedrig"
             }
           ]
         },
-        "responseMode": "lastNode",
-        "options": {}
+        "options": {
+          "fallbackOutput": "extra",
+          "ignoreCase": true,
+          "renameFallbackOutput": "Fallback"
+        }
       },
-      "id": "2e907a3e-8e08-4a89-a06c-45f404202a67",
-      "name": "Kundenmail-Formular",
-      "type": "n8n-nodes-base.formTrigger",
-      "typeVersion": 2.2,
-      "position": [
-        -560,
-        192
-      ],
-      "webhookId": "db8839a1-3041-417f-af17-bacf9ed88211"
+      "id": "50667c9f-7596-4ed1-bb2a-a91aa3047f8e",
+      "name": "Prioritaet-Weiche",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [784, 128]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, fehler: $json.fehler || 'KI-Antwort entspricht nicht dem Nordwerk-Schema.', hinweis: 'Briefschlitz hat ungueltiges Triage-JSON blockiert – es wurde kein Ticket in FlowDesk gespeichert.' }) }}",
+        "options": {
+          "responseCode": 422,
+          "responseHeaders": {
+            "entries": [{ "name": "Access-Control-Allow-Origin", "value": "*" }]
+          }
+        }
+      },
+      "id": "d1df8240-e334-490b-af3c-92419fd509ff",
+      "name": "Schema-Fehler an Web-UI",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [784, 384]
     },
     {
       "parameters": {
         "assignments": {
           "assignments": [
-            {
-              "id": "c382cfd8-cae8-5a12-b219-b7ddf513a85d",
-              "name": "flowdesk_url",
-              "value": "http://localhost:8000",
-              "type": "string"
-            },
-            {
-              "id": "c5ff75d1-392c-593d-9626-0ea4e1274d1a",
-              "name": "webhook_secret",
-              "value": "",
-              "type": "string"
-            },
-            {
-              "id": "b0248b37-6b4a-53c9-a869-5c202be434e1",
-              "name": "preis_in",
-              "value": 0.25,
-              "type": "number"
-            },
-            {
-              "id": "bdd7ccc6-cd24-55dd-8ab9-20fb8f8c6c6b",
-              "name": "preis_out",
-              "value": 1,
-              "type": "number"
-            }
+            { "id": "02fbfb8e-45cf-56dd-9c48-971231da11e6", "name": "routing_weg", "value": "SOFORT-BEREITSCHAFT", "type": "string" }
           ]
         },
         "includeOtherFields": true,
         "options": {}
       },
-      "id": "1c974456-f5f0-41b0-ad19-257e079dc633",
-      "name": "FlowDesk-Konfig",
+      "id": "4d69854d-e7dd-43a1-91fd-e172f17617ac",
+      "name": "Bereitschafts-Eskalation",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [
-        -320,
-        192
-      ]
+      "position": [1056, -16]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a44bf538-5889-5b35-a993-a1bab46a296a", "name": "routing_weg", "value": "SERVICE-PRIO", "type": "string" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "6b4abadc-aef7-4e74-ab4b-ed773c63f6ba",
+      "name": "Service-Prio",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1056, 144]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "171cc9a2-b9c9-50e2-9fce-b7669cdd67b8", "name": "routing_weg", "value": "STANDARD-QUEUE", "type": "string" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "0d5475ce-c598-4966-812a-52df37cb843b",
+      "name": "Standard-Eingang",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1056, 304]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "flowdesk-webui-ki-muster",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "b9186480-32a1-4060-b2e1-96b6f3180e5b",
+      "name": "Web-UI Webhook Eingang1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-720, 208],
+      "webhookId": "154f79b8-a7c7-4231-bf44-2469a6bbbeeb"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "c382cfd8-cae8-5a12-b219-b7ddf513a85d", "name": "flowdesk_url", "value": "http://localhost:8000", "type": "string" },
+            { "id": "c5ff75d1-392c-593d-9626-0ea4e1274d1a", "name": "webhook_secret", "value": "", "type": "string" },
+            { "id": "b0248b37-6b4a-53c9-a869-5c202be434e1", "name": "preis_in", "value": 0.25, "type": "number" },
+            { "id": "bdd7ccc6-cd24-55dd-8ab9-20fb8f8c6c6b", "name": "preis_out", "value": 1, "type": "number" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "0bfdf512-2cbf-472a-830e-cb1d4e2fbb23",
+      "name": "FlowDesk-Konfig1",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-480, 208]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('FlowDesk-Konfig1').first().json;\nconst item = $input.first().json || {};\n\nfunction tryParseJson(val) {\n  if (typeof val !== 'string') return null;\n  const trimmed = val.replace(/^\\uFEFF/, '').trim();\n  if (!trimmed) return null;\n  try {\n    const parsed = JSON.parse(trimmed);\n    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;\n  } catch {\n    return null;\n  }\n}\n\n// CORS-sicheres Body-Parsing: Browser-fetch ohne Content-Type-Header (text/plain = kein Preflight)\n// liefert den JSON-String in $json.body (oder $json.body.data); application/json liefert ein Objekt.\nlet payload = {};\nlet eingangsformat = 'root_felder';\n\nif (typeof item.body === 'string') {\n  const parsed = tryParseJson(item.body);\n  if (parsed) {\n    payload = parsed;\n    eingangsformat = 'text_plain_json';\n  } else {\n    payload = { text: item.body.trim() };\n    eingangsformat = 'freitext_fallback';\n  }\n} else if (item.body && typeof item.body === 'object' && !Array.isArray(item.body)) {\n  const bodyKeys = Object.keys(item.body);\n  if (typeof item.body.data === 'string') {\n    const parsed = tryParseJson(item.body.data);\n    if (parsed) {\n      payload = parsed;\n      eingangsformat = 'text_plain_json';\n    } else {\n      payload = item.body;\n      eingangsformat = 'json_objekt';\n    }\n  } else if (bodyKeys.length === 1 && item.body[bodyKeys[0]] === '' && bodyKeys[0].trim().startsWith('{')) {\n    const parsed = tryParseJson(bodyKeys[0]);\n    if (parsed) {\n      payload = parsed;\n      eingangsformat = 'urlencoded_json';\n    } else {\n      payload = item.body;\n      eingangsformat = 'json_objekt';\n    }\n  } else if (bodyKeys.length === 0 && (item.text || item.meldung || item.mailtext || item.betreff)) {\n    payload = item;\n    eingangsformat = 'root_felder';\n  } else {\n    payload = item.body;\n    eingangsformat = 'json_objekt';\n  }\n} else {\n  payload = item;\n  eingangsformat = 'root_felder';\n}\n\nconst kunde_id = String(payload.kunde_id ?? payload.kunde ?? payload.Kunde ?? '').trim() || 'K-101';\nconst anlage_id = String(payload.anlage_id ?? payload.anlage ?? payload.Anlage ?? '').trim() || 'NW-800-HH1';\nconst stoerungscode_hint = String(payload.stoerungscode ?? payload.Stoerungscode ?? '').trim();\nconst betreff =\n  String(payload.betreff ?? payload.Betreff ?? '').trim() ||\n  (stoerungscode_hint ? `Stoerung ${stoerungscode_hint}` : 'Web-UI Kundenmail');\nconst text = String(\n  payload.text ?? payload.meldung ?? payload.Meldung ?? payload.mailtext ?? payload.Mailtext ?? payload.nachricht ?? ''\n).trim();\n\nreturn [\n  {\n    json: {\n      kunde_id,\n      anlage_id,\n      betreff,\n      text,\n      stoerungscode_hint,\n      eingangsformat,\n      flowdesk_url: String(cfg.flowdesk_url || 'http://localhost:8000').trim().replace(/\\/+$/, ''),\n      webhook_secret: String(cfg.webhook_secret || ''),\n      preis_in: Number(cfg.preis_in ?? 0.25),\n      preis_out: Number(cfg.preis_out ?? 1.0),\n    },\n  },\n];"
+      },
+      "id": "b7aadbd0-e07a-4ce3-8fdb-57cb2348547e",
+      "name": "Formular-Daten normalisieren1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-240, 208]
     },
     {
       "parameters": {
@@ -129,7 +237,7 @@
               "role": "system"
             },
             {
-              "content": "=Kunde: {{ $json.Kunde || 'K-101' }}\nAnlage: {{ $json.Anlage || 'NW-800-HH1' }}\nBetreff: {{ $json.Betreff || '' }}\n\nMailtext:\n{{ $json.Mailtext || '' }}"
+              "content": "=Kunde: {{ $json.kunde_id || 'K-101' }}\nAnlage: {{ $json.anlage_id || 'NW-800-HH1' }}\nBetreff: {{ $json.betreff || 'Web-UI Kundenmail' }}\n\nNachricht:\n{{ $json.text || '' }}"
             }
           ]
         },
@@ -137,14 +245,11 @@
         "jsonOutput": true,
         "options": {}
       },
-      "id": "199f7a3b-2175-40db-9a21-62097cb0b500",
-      "name": "OpenAI Triage (nativ)",
+      "id": "803ed14c-2461-4f97-b7d5-c866606a4876",
+      "name": "OpenAI Triage (nativ)1",
       "type": "@n8n/n8n-nodes-langchain.openAi",
       "typeVersion": 1.8,
-      "position": [
-        -64,
-        192
-      ],
+      "position": [0, 208],
       "credentials": {
         "openAiApi": {
           "id": "O7jqwOWvC3ywfYCj",
@@ -154,50 +259,13 @@
     },
     {
       "parameters": {
-        "operation": "completion",
-        "completionTitle": "Kundenmail per KI triagiert & in FlowDesk angelegt!",
-        "completionMessage": "={{ 'Ticket-ID: ' + ($json.anfrage_id || '-') + ' | Kategorie: ' + $('Briefschlitz & Aufbereitung').first().json.kategorie + ' | Prioritaet: ' + $('Briefschlitz & Aufbereitung').first().json.prioritaet + '\\nZusammenfassung: ' + $('Briefschlitz & Aufbereitung').first().json.zusammenfassung + '\\nNaechster Schritt: ' + $('Briefschlitz & Aufbereitung').first().json.naechster_schritt + '\\n10k-Kosten: $' + $('Briefschlitz & Aufbereitung').first().json.kosten_10k_usd + ' — Schau jetzt in dein FlowDesk Web-UI (Port 5173)!' }}",
-        "options": {}
+        "jsCode": "const ERLAUBTE_KATEGORIEN = ['stoerung', 'wartung', 'vertrag', 'ersatzteil', 'sonstiges'];\nconst ERLAUBTE_PRIORITAETEN = ['kritisch', 'hoch', 'normal', 'niedrig'];\nconst eingang = $('Formular-Daten normalisieren1').first().json;\nconst rawItem = $input.first().json || {};\n\n// Defensiv aus nativem OpenAI-Node lesen (simplify: false, simplify: true oder v2 Responses-Format)\nconst rawContent =\n  rawItem?.choices?.[0]?.message?.content ??\n  rawItem?.message?.content ??\n  rawItem?.output?.[0]?.content?.[0]?.text ??\n  rawItem?.text ??\n  rawItem?.content ??\n  null;\n\nlet parsed = null;\nconst fehlerListe = [];\nif (rawContent && typeof rawContent === 'object' && !Array.isArray(rawContent)) {\n  parsed = rawContent;\n} else if (typeof rawContent === 'string') {\n  const bereinigt = rawContent.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n  try {\n    parsed = JSON.parse(bereinigt);\n  } catch (err) {\n    fehlerListe.push(`Antwort ist kein gueltiges JSON: ${err.message}`);\n  }\n} else {\n  fehlerListe.push('Keine auswertbare Triage-Antwort vom nativen OpenAI-Node erhalten.');\n}\n\nif (parsed && (typeof parsed !== 'object' || Array.isArray(parsed))) {\n  fehlerListe.push('Antwort muss ein JSON-Objekt sein.');\n  parsed = null;\n}\n\nconst kategorie = parsed ? String(parsed.kategorie || '').trim().toLowerCase() : '';\nconst prioritaet = parsed ? String(parsed.prioritaet || '').trim().toLowerCase() : '';\nconst zusammenfassung = parsed ? String(parsed.zusammenfassung || '').trim() : '';\nconst naechster_schritt = parsed ? String(parsed.naechster_schritt || '').trim() : '';\n\nif (parsed) {\n  if (!kategorie) fehlerListe.push('Pflichtfeld kategorie fehlt.');\n  else if (!ERLAUBTE_KATEGORIEN.includes(kategorie)) fehlerListe.push(`Ungueltige kategorie: ${kategorie}`);\n  if (!prioritaet) fehlerListe.push('Pflichtfeld prioritaet fehlt.');\n  else if (!ERLAUBTE_PRIORITAETEN.includes(prioritaet)) fehlerListe.push(`Ungueltige prioritaet: ${prioritaet}`);\n  if (!zusammenfassung) fehlerListe.push('Pflichtfeld zusammenfassung fehlt.');\n  if (!naechster_schritt) fehlerListe.push('Pflichtfeld naechster_schritt fehlt.');\n}\n\nconst schema_ok = fehlerListe.length === 0;\nconst volltext = `${eingang.betreff || ''} ${eingang.text || ''} ${eingang.stoerungscode_hint || ''}`;\nconst erkannterNotfallCode = (volltext.match(/\\b(?:WP-E04|NOT-AUS)\\b/i) || [])[0];\nconst stoerungscode =\n  prioritaet === 'kritisch'\n    ? (erkannterNotfallCode ? erkannterNotfallCode.toUpperCase() : 'WP-E04')\n    : `KI-${(kategorie || 'SONSTIGES').toUpperCase()}`;\n\nconst usage = rawItem.usage || rawItem.tokenUsage || {};\nconst hatUsage = Boolean(usage.prompt_tokens || usage.promptTokens || usage.input_tokens);\nconst inChars = `${eingang.betreff || ''} ${eingang.text || ''}`.length + 520;\nconst outChars = JSON.stringify(parsed || rawContent || '').length;\nconst prompt_tokens = Number(usage.prompt_tokens ?? usage.promptTokens ?? usage.input_tokens ?? Math.max(1, Math.ceil(inChars / 4)));\nconst completion_tokens = Number(usage.completion_tokens ?? usage.completionTokens ?? usage.output_tokens ?? Math.max(1, Math.ceil(outChars / 4)));\nconst preis_in = Number(eingang.preis_in ?? 0.25);\nconst preis_out = Number(eingang.preis_out ?? 1.0);\nconst kosten = (prompt_tokens * preis_in + completion_tokens * preis_out) / 1000000;\n\nconst kunde_id = String(eingang.kunde_id || 'K-101').trim();\nconst anlage_id = String(eingang.anlage_id || 'NW-800-HH1').trim();\nconst flowdesk_url = String(eingang.flowdesk_url || 'http://localhost:8000').trim().replace(/\\/+$/, '');\nconst webhook_secret = String(eingang.webhook_secret || '');\nconst idempotency_key = `webui-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;\nconst meldung = `[KI-Triage: ${kategorie || 'unbekannt'} | ${prioritaet || 'unbekannt'}] ${zusammenfassung || eingang.betreff || 'Web-UI Kundenmail'} — Naechster Schritt: ${naechster_schritt || 'Pruefen'} | Original: ${eingang.betreff || ''}: ${eingang.text || ''}`;\n\nreturn [\n  {\n    json: {\n      flowdesk_url,\n      webhook_secret,\n      kunde_id,\n      anlage_id,\n      betreff: eingang.betreff || 'Web-UI Kundenmail',\n      text: eingang.text || '',\n      schema_ok,\n      fehler: fehlerListe.join(' | '),\n      kategorie,\n      prioritaet,\n      zusammenfassung,\n      naechster_schritt,\n      stoerungscode,\n      idempotency_key,\n      meldung,\n      prompt_tokens,\n      completion_tokens,\n      kosten_schaetzung: !hatUsage,\n      kosten_usd: Number(kosten.toFixed(6)),\n      kosten_10k_usd: Number((kosten * 10000).toFixed(2)),\n    },\n  },\n];"
       },
-      "id": "e4e4c930-a54e-4ac0-8e09-5fc0e6570d1e",
-      "name": "Bestaetigung im Browser",
-      "type": "n8n-nodes-base.form",
-      "typeVersion": 1,
-      "position": [
-        1632,
-        128
-      ],
-      "webhookId": "272342ed-d433-48bf-9098-aa65a25c8825"
-    },
-    {
-      "parameters": {
-        "operation": "completion",
-        "completionTitle": "FlowDesk hat die Meldung abgewiesen",
-        "completionMessage": "={{ 'Fehler: ' + ($json.error?.message || $json.message || 'Port 8000 im Reiter PORTS auf Public gestellt? Secret korrekt?') }}",
-        "options": {}
-      },
-      "id": "621e7fac-4772-4e5a-aff6-bf0dd87721fa",
-      "name": "Fehler im Browser anzeigen",
-      "type": "n8n-nodes-base.form",
-      "typeVersion": 1,
-      "position": [
-        1632,
-        384
-      ],
-      "webhookId": "de66c7b2-b3b1-4f00-8c19-a7e69d07fd37"
-    },
-    {
-      "parameters": {
-        "jsCode": "const ERLAUBTE_KATEGORIEN = ['stoerung', 'wartung', 'vertrag', 'ersatzteil', 'sonstiges'];\nconst ERLAUBTE_PRIORITAETEN = ['kritisch', 'hoch', 'normal', 'niedrig'];\nconst cfg = $('FlowDesk-Konfig').first().json;\nconst rawItem = $input.first().json || {};\n\n// Defensiv aus nativem OpenAI-Node lesen (simplify: false, simplify: true oder v2 Responses-Format)\nconst rawContent =\n  rawItem?.choices?.[0]?.message?.content ??\n  rawItem?.message?.content ??\n  rawItem?.output?.[0]?.content?.[0]?.text ??\n  rawItem?.text ??\n  rawItem?.content ??\n  null;\n\nlet parsed = null;\nconst fehlerListe = [];\nif (rawContent && typeof rawContent === 'object' && !Array.isArray(rawContent)) {\n  parsed = rawContent;\n} else if (typeof rawContent === 'string') {\n  const bereinigt = rawContent.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n  try {\n    parsed = JSON.parse(bereinigt);\n  } catch (err) {\n    fehlerListe.push(`Antwort ist kein gueltiges JSON: ${err.message}`);\n  }\n} else {\n  fehlerListe.push('Keine auswertbare Triage-Antwort vom nativen OpenAI-Node erhalten.');\n}\n\nif (parsed && (typeof parsed !== 'object' || Array.isArray(parsed))) {\n  fehlerListe.push('Antwort muss ein JSON-Objekt sein.');\n  parsed = null;\n}\n\nconst kategorie = parsed ? String(parsed.kategorie || '').trim().toLowerCase() : '';\nconst prioritaet = parsed ? String(parsed.prioritaet || '').trim().toLowerCase() : '';\nconst zusammenfassung = parsed ? String(parsed.zusammenfassung || '').trim() : '';\nconst naechster_schritt = parsed ? String(parsed.naechster_schritt || '').trim() : '';\n\nif (parsed) {\n  if (!kategorie) fehlerListe.push('Pflichtfeld kategorie fehlt.');\n  else if (!ERLAUBTE_KATEGORIEN.includes(kategorie)) fehlerListe.push(`Ungueltige kategorie: ${kategorie}`);\n  if (!prioritaet) fehlerListe.push('Pflichtfeld prioritaet fehlt.');\n  else if (!ERLAUBTE_PRIORITAETEN.includes(prioritaet)) fehlerListe.push(`Ungueltige prioritaet: ${prioritaet}`);\n  if (!zusammenfassung) fehlerListe.push('Pflichtfeld zusammenfassung fehlt.');\n  if (!naechster_schritt) fehlerListe.push('Pflichtfeld naechster_schritt fehlt.');\n}\n\nconst schema_ok = fehlerListe.length === 0;\nconst volltext = `${cfg.Betreff || ''} ${cfg.Mailtext || ''}`;\n\n// Echten Code aus der Mail nehmen, sonst neutraler KI-Code (nichts erfinden)\nconst codeTreffer = (volltext.match(/\\b(?:WP-E\\d+|NOT-AUS|SM-\\d+|KD-\\d+|WB-\\d+)\\b/i) || [])[0];\nconst stoerungscode = codeTreffer\n  ? codeTreffer.toUpperCase()\n  : `KI-${(kategorie || 'SONSTIGES').toUpperCase()}`;\n\nconst usage = rawItem.usage || rawItem.tokenUsage || {};\nconst hatUsage = Boolean(usage.prompt_tokens || usage.promptTokens || usage.input_tokens);\nconst inChars = volltext.length + 520;\nconst outChars = JSON.stringify(parsed || rawContent || '').length;\nconst prompt_tokens = Number(usage.prompt_tokens ?? usage.promptTokens ?? usage.input_tokens ?? Math.max(1, Math.ceil(inChars / 4)));\nconst completion_tokens = Number(usage.completion_tokens ?? usage.completionTokens ?? usage.output_tokens ?? Math.max(1, Math.ceil(outChars / 4)));\nconst preis_in = Number(cfg.preis_in ?? 0.25);\nconst preis_out = Number(cfg.preis_out ?? 1.0);\nconst kosten = (prompt_tokens * preis_in + completion_tokens * preis_out) / 1000000;\n\nconst kunde_id = String(cfg.Kunde || 'K-101').trim();\nconst anlage_id = String(cfg.Anlage || 'NW-800-HH1').trim();\nconst flowdesk_url = String(cfg.flowdesk_url || 'http://localhost:8000').replace(/\\/+$/, '');\nconst webhook_secret = String(cfg.webhook_secret || 'nordwerk-demo-webhook-secret');\nconst idempotency_key = `router-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;\nconst meldung = `[KI-Triage: ${kategorie || 'unbekannt'} | ${prioritaet || 'unbekannt'}] ${zusammenfassung || cfg.Betreff || 'Kundenmail'} — Naechster Schritt: ${naechster_schritt || 'Pruefen'} | Original: ${cfg.Betreff || ''}: ${cfg.Mailtext || ''}`;\n\n// Fertiger Webhook-Body: KI-Priorität/-Kategorie nur senden, wenn die Antwort gültig war\nconst payload = {\n  kunde_id,\n  anlage_id,\n  stoerungscode,\n  meldung,\n  zeitstempel: new Date().toISOString(),\n};\nif (schema_ok) {\n  payload.kategorie = kategorie;\n  payload.prioritaet = prioritaet;\n}\n\nreturn [\n  {\n    json: {\n      flowdesk_url,\n      webhook_secret,\n      idempotency_key,\n      payload,\n      schema_ok,\n      fehler: fehlerListe.join(' | '),\n      kategorie,\n      prioritaet,\n      zusammenfassung,\n      naechster_schritt,\n      stoerungscode,\n      prompt_tokens,\n      completion_tokens,\n      kosten_schaetzung: !hatUsage,\n      kosten_usd: Number(kosten.toFixed(6)),\n      kosten_10k_usd: Number((kosten * 10000).toFixed(2)),\n    },\n  },\n];"
-      },
-      "id": "df309d79-a4da-4802-afbc-a311fdecbf92",
-      "name": "Briefschlitz & Aufbereitung",
+      "id": "1cb0f025-a7b4-459d-aef1-5fa9d7073b67",
+      "name": "Briefschlitz & Aufbereitung1",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        272,
-        192
-      ]
+      "position": [288, 208]
     },
     {
       "parameters": {
@@ -206,437 +274,108 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            {
-              "name": "X-Flowdesk-Secret",
-              "value": "={{ $json.webhook_secret }}"
-            },
-            {
-              "name": "X-Idempotency-Key",
-              "value": "={{ $json.idempotency_key }}"
-            }
+            { "name": "X-Flowdesk-Secret", "value": "={{ $json.webhook_secret }}" },
+            { "name": "X-Idempotency-Key", "value": "={{ $json.idempotency_key }}" }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "jsonBody": "={{ JSON.stringify({ kunde_id: $json.kunde_id, anlage_id: $json.anlage_id, stoerungscode: $json.stoerungscode, kategorie: $json.kategorie, prioritaet: $json.prioritaet, meldung: ($json.routing_weg ? \"[\" + $json.routing_weg + \"] \" : \"\") + $json.meldung, zeitstempel: new Date().toISOString() }) }}",
         "options": {
           "timeout": 15000
         }
       },
-      "id": "ee185fe4-8e16-4913-8515-089fcb265aa8",
-      "name": "Ticket an FlowDesk senden",
+      "id": "2be74050-f679-490e-a03f-86c7243829a1",
+      "name": "Ticket in Codespace speichern1",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        1344,
-        144
-      ],
+      "position": [1344, 144],
       "onError": "continueErrorOutput"
     },
     {
       "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "c1a0b7e2-1111-4a10-9a01-000000000001",
-              "leftValue": "={{ $json.schema_ok }}",
-              "rightValue": "",
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "85ce10d6-c488-4d3e-8c37-3543d31899f1",
-      "name": "Briefschlitz OK?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        512,
-        192
-      ]
-    },
-    {
-      "parameters": {
-        "rules": {
-          "values": [
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "loose",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "id": "c1a0b7e2-2222-4a10-9a01-000000000001",
-                    "leftValue": "={{ $json.prioritaet }}",
-                    "rightValue": "kritisch",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "kritisch"
-            },
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "loose",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "id": "c1a0b7e2-2222-4a10-9a01-000000000002",
-                    "leftValue": "={{ $json.prioritaet }}",
-                    "rightValue": "hoch",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "hoch"
-            },
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "loose",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "id": "c1a0b7e2-2222-4a10-9a01-000000000003",
-                    "leftValue": "={{ $json.prioritaet }}",
-                    "rightValue": "normal",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "normal"
-            },
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "loose",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "id": "c1a0b7e2-2222-4a10-9a01-000000000004",
-                    "leftValue": "={{ $json.prioritaet }}",
-                    "rightValue": "niedrig",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "niedrig"
-            }
-          ]
-        },
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, anfrage_id: $json.anfrage_id || '-', kategorie: $('Briefschlitz & Aufbereitung1').first().json.kategorie, prioritaet: $('Briefschlitz & Aufbereitung1').first().json.prioritaet, zusammenfassung: $('Briefschlitz & Aufbereitung1').first().json.zusammenfassung, naechster_schritt: $('Briefschlitz & Aufbereitung1').first().json.naechster_schritt, routing_weg: $('Bereitschafts-Eskalation').isExecuted ? $('Bereitschafts-Eskalation').first().json.routing_weg : ($('Service-Prio').isExecuted ? $('Service-Prio').first().json.routing_weg : ($('Standard-Eingang').isExecuted ? $('Standard-Eingang').first().json.routing_weg : 'STANDARD-QUEUE')), kosten_10k_usd: $('Briefschlitz & Aufbereitung1').first().json.kosten_10k_usd, quelle: 'cimdata-n8n + OpenAI' }) }}",
         "options": {
-          "fallbackOutput": "extra"
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [{ "name": "Access-Control-Allow-Origin", "value": "*" }]
+          }
         }
       },
-      "id": "ed100c36-dceb-4dc4-a965-f1cb7844956c",
-      "name": "Prioritaet-Weiche",
-      "type": "n8n-nodes-base.switch",
-      "typeVersion": 3.2,
-      "position": [
-        768,
-        128
-      ]
+      "id": "0970b4d7-0b40-43ae-804e-9a9c69cc5df1",
+      "name": "Antwort an Web-UI1",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1616, 64]
     },
     {
       "parameters": {
-        "operation": "completion",
-        "completionTitle": "Briefschlitz hat ungueltige KI-Antwort blockiert",
-        "completionMessage": "={{ 'Schema-Fehler: ' + ($json.fehler || 'Pflichtfelder oder erlaubte Werte fehlen.') + ' — Es wurde kein fehlerhaftes Ticket in FlowDesk angelegt.' }}",
-        "options": {}
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, fehler: $json.error?.message || $json.message || 'Unbekannter HTTP-Fehler beim Speichern in FlowDesk', hinweis: 'Pruefe flowdesk_url, Port 8000 (Public) und webhook_secret in FlowDesk-Konfig.' }) }}",
+        "options": {
+          "responseCode": 502,
+          "responseHeaders": {
+            "entries": [{ "name": "Access-Control-Allow-Origin", "value": "*" }]
+          }
+        }
       },
-      "id": "5d1ea5f2-10ca-46e3-897d-31fea3cdc62a",
-      "name": "Schema-Fehler im Browser",
-      "type": "n8n-nodes-base.form",
-      "typeVersion": 1,
-      "position": [
-        768,
-        512
-      ],
-      "webhookId": "c5c99d39-9cf9-4542-83fd-c1b4deca81b2"
-    },
-    {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "02fbfb8e-45cf-56dd-9c48-971231da11e6",
-              "name": "routing_weg",
-              "value": "SOFORT-BEREITSCHAFT",
-              "type": "string"
-            }
-          ]
-        },
-        "includeOtherFields": true,
-        "options": {}
-      },
-      "id": "c700fc06-4ad0-47df-bd00-82ae2db68120",
-      "name": "Bereitschafts-Eskalation",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [
-        1056,
-        -16
-      ]
-    },
-    {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "a44bf538-5889-5b35-a993-a1bab46a296a",
-              "name": "routing_weg",
-              "value": "SERVICE-PRIO",
-              "type": "string"
-            }
-          ]
-        },
-        "includeOtherFields": true,
-        "options": {}
-      },
-      "id": "0e0d0400-f5ee-496a-9386-ae8f150a988a",
-      "name": "Service-Prio",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [
-        1056,
-        144
-      ]
-    },
-    {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "171cc9a2-b9c9-50e2-9fce-b7669cdd67b8",
-              "name": "routing_weg",
-              "value": "STANDARD-QUEUE",
-              "type": "string"
-            }
-          ]
-        },
-        "includeOtherFields": true,
-        "options": {}
-      },
-      "id": "47c12529-39ba-42ea-b05a-0e50007a82df",
-      "name": "Standard-Eingang",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [
-        1056,
-        304
-      ]
+      "id": "7e388dba-1a42-4e2e-b312-20d5f6670455",
+      "name": "Fehler an Web-UI1",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1616, 256]
     }
   ],
-  "pinData": {},
   "connections": {
-    "Kundenmail-Formular": {
-      "main": [
-        [
-          {
-            "node": "FlowDesk-Konfig",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "FlowDesk-Konfig": {
-      "main": [
-        [
-          {
-            "node": "OpenAI Triage (nativ)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "OpenAI Triage (nativ)": {
-      "main": [
-        [
-          {
-            "node": "Briefschlitz & Aufbereitung",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Briefschlitz & Aufbereitung": {
-      "main": [
-        [
-          {
-            "node": "Briefschlitz OK?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Ticket an FlowDesk senden": {
-      "main": [
-        [
-          {
-            "node": "Bestaetigung im Browser",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Fehler im Browser anzeigen",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Briefschlitz OK?": {
       "main": [
-        [
-          {
-            "node": "Prioritaet-Weiche",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Schema-Fehler im Browser",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Service-Prio": {
-      "main": [
-        [
-          {
-            "node": "Ticket an FlowDesk senden",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Bereitschafts-Eskalation": {
-      "main": [
-        [
-          {
-            "node": "Ticket an FlowDesk senden",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Standard-Eingang": {
-      "main": [
-        [
-          {
-            "node": "Ticket an FlowDesk senden",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "Prioritaet-Weiche", "type": "main", "index": 0 }],
+        [{ "node": "Schema-Fehler an Web-UI", "type": "main", "index": 0 }]
       ]
     },
     "Prioritaet-Weiche": {
       "main": [
-        [
-          {
-            "node": "Bereitschafts-Eskalation",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Service-Prio",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Standard-Eingang",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Standard-Eingang",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Standard-Eingang",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "Bereitschafts-Eskalation", "type": "main", "index": 0 }],
+        [{ "node": "Service-Prio", "type": "main", "index": 0 }],
+        [{ "node": "Standard-Eingang", "type": "main", "index": 0 }],
+        [{ "node": "Standard-Eingang", "type": "main", "index": 0 }],
+        [{ "node": "Standard-Eingang", "type": "main", "index": 0 }]
+      ]
+    },
+    "Bereitschafts-Eskalation": {
+      "main": [[{ "node": "Ticket in Codespace speichern1", "type": "main", "index": 0 }]]
+    },
+    "Service-Prio": {
+      "main": [[{ "node": "Ticket in Codespace speichern1", "type": "main", "index": 0 }]]
+    },
+    "Standard-Eingang": {
+      "main": [[{ "node": "Ticket in Codespace speichern1", "type": "main", "index": 0 }]]
+    },
+    "Web-UI Webhook Eingang1": {
+      "main": [[{ "node": "FlowDesk-Konfig1", "type": "main", "index": 0 }]]
+    },
+    "FlowDesk-Konfig1": {
+      "main": [[{ "node": "Formular-Daten normalisieren1", "type": "main", "index": 0 }]]
+    },
+    "Formular-Daten normalisieren1": {
+      "main": [[{ "node": "OpenAI Triage (nativ)1", "type": "main", "index": 0 }]]
+    },
+    "OpenAI Triage (nativ)1": {
+      "main": [[{ "node": "Briefschlitz & Aufbereitung1", "type": "main", "index": 0 }]]
+    },
+    "Briefschlitz & Aufbereitung1": {
+      "main": [[{ "node": "Briefschlitz OK?", "type": "main", "index": 0 }]]
+    },
+    "Ticket in Codespace speichern1": {
+      "main": [
+        [{ "node": "Antwort an Web-UI1", "type": "main", "index": 0 }],
+        [{ "node": "Fehler an Web-UI1", "type": "main", "index": 0 }]
       ]
     }
   },
-  "active": false,
-  "settings": {
-    "executionOrder": "v1",
-    "binaryMode": "separate"
-  },
-  "versionId": "573021b9-f2f9-4f8b-9a74-c33f11bab2af",
+  "pinData": {},
   "meta": {
     "instanceId": "e665d2f4ef6dfe1df3aedcc12e41fc5336fa92052da18b33cacf8c59e5cb80a4"
-  },
-  "nodeGroups": [],
-  "id": "sIwvIRu5wiMk2HiV",
-  "tags": []
+  }
 }
