@@ -80,13 +80,13 @@
             {
               "id": "c382cfd8-cae8-5a12-b219-b7ddf513a85d",
               "name": "flowdesk_url",
-              "value": "https://jubilant-space-barnacle-4q96974p5r962qq7x-8000.app.github.dev",
+              "value": "http://localhost:8000",
               "type": "string"
             },
             {
               "id": "c5ff75d1-392c-593d-9626-0ea4e1274d1a",
               "name": "webhook_secret",
-              "value": "nordwerk-demo-webhook-secret",
+              "value": "",
               "type": "string"
             },
             {
