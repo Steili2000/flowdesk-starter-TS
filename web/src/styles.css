@@ -18,7 +18,7 @@ button { background: var(--petrol); color: #fff; border: 0; padding: 8px 14px; b
 .tabs button { background: #e8f1f5; color: var(--deep); }
 .tabs button.active { background: var(--petrol); color: #fff; }
 button.stop { background: #a83232; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; align-items: start; }
 .card { background: #fff; border: 1px solid var(--rule); border-radius: 8px; padding: 16px; }
 .meta-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .badge { background: #e8f1f5; color: var(--deep); padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; }
@@ -41,3 +41,6 @@ button.stop { background: #a83232; }
 .status-zeile > :first-child { justify-self: start; }
 .status-zeile > :nth-child(2) { min-width: 0; }
 .status-zeile > :last-child { justify-self: end; }
+
+.triage-kompakt { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+.link-btn { background: none; border: none; color: var(--deep); padding: 2px 4px; font-weight: 600; cursor: pointer; text-decoration: underline; }

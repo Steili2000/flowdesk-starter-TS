@@ -8,6 +8,7 @@ interface Anfrage {
   kategorie: string;
   prioritaet: string;
   status: string;
+  erstellt_am?: string;
 }
 
 interface Freigabe {
@@ -121,8 +122,8 @@ export function App() {
     }
   }
 
-  // Web-UI → n8n KI-Brücke (Tag 04 Übung 4): Webhook-URL ist keine Geheimnis-Ressource, bleibt im Browser.
-  const [n8nUrl, setN8nUrl] = useState(() => localStorage.getItem("flowdesk_n8n_url") ?? "");
+  // Web-UI → n8n KI-Brücke (Tag 04 Übung 4): Webhook-URL kommt fest aus VITE_N8N_WEBHOOK_URL (Umgebungsdatei, nie im Code).
+  const n8nUrl = (import.meta.env.VITE_N8N_WEBHOOK_URL ?? "").trim();
   const [n8nForm, setN8nForm] = useState({ kunde_id: "K-101", anlage_id: "NW-800-HH1", betreff: "", text: "" });
   const [n8nSendet, setN8nSendet] = useState(false);
   const [n8nErgebnis, setN8nErgebnis] = useState<N8nErgebnis | null>(null);
@@ -133,19 +134,18 @@ export function App() {
     if (n8nSendet) return;
     setN8nFehler("");
     setN8nErgebnis(null);
-    if (!/^https?:\/\//.test(n8nUrl.trim())) {
-      setN8nFehler("Bitte eine gültige Webhook-URL (https://…/webhook/…) eintragen.");
+    if (!/^https?:\/\//.test(n8nUrl)) {
+      setN8nFehler("Keine gültige Webhook-URL: VITE_N8N_WEBHOOK_URL setzen und den Dev-Server neu starten.");
       return;
     }
     if (!n8nForm.text.trim()) {
       setN8nFehler("Bitte eine Nachricht eingeben.");
       return;
     }
-    localStorage.setItem("flowdesk_n8n_url", n8nUrl.trim());
     setN8nSendet(true);
     try {
       // Bewusst OHNE Content-Type-Header: text/plain = "einfacher" Request, kein CORS-Preflight.
-      const res = await fetch(n8nUrl.trim(), { method: "POST", body: JSON.stringify(n8nForm) });
+      const res = await fetch(n8nUrl, { method: "POST", body: JSON.stringify(n8nForm) });
       const daten = (await res.json().catch(() => ({}))) as N8nErgebnis;
       if (res.status === 422) {
         setN8nFehler(`Briefschlitz blockiert: ${daten.fehler ?? "KI-Antwort entspricht nicht dem Schema."} (kein Ticket gespeichert)`);
@@ -164,6 +164,7 @@ export function App() {
   }
 
   const [triage, setTriage] = useState<Record<string, TriageErgebnis>>({});
+  const [triageOffen, setTriageOffen] = useState<Record<string, boolean>>({});
   const [triageLaeuft, setTriageLaeuft] = useState<string | null>(null);
   const [triageFehler, setTriageFehler] = useState<Record<string, string>>({});
 
@@ -182,6 +183,7 @@ export function App() {
         }));
       } else {
         setTriage((prev) => ({ ...prev, [id]: daten as TriageErgebnis }));
+        setTriageOffen((prev) => ({ ...prev, [id]: false }));
       }
     } catch {
       setTriageFehler((prev) => ({ ...prev, [id]: "Verbindung zum FlowDesk-Backend fehlgeschlagen." }));
@@ -196,12 +198,25 @@ export function App() {
   const statusWerte = [...new Set(anfragen.map((a) => a.status))].sort();
   const prioWerte = [...new Set(anfragen.map((a) => a.prioritaet))].sort();
   const sucheNorm = suche.trim().toLowerCase();
+  const [sortierung, setSortierung] = useState<"neu" | "alt" | "prio-hoch" | "prio-niedrig">("neu");
   const gefiltert = anfragen.filter(
     (a) =>
       (!filterStatus || a.status === filterStatus) &&
       (!filterPrio || a.prioritaet === filterPrio) &&
       (!sucheNorm || `${a.id} ${a.betreff} ${a.text}`.toLowerCase().includes(sucheNorm)),
   );
+  const PRIO_RANG: Record<string, number> = { kritisch: 0, hoch: 1, normal: 2, niedrig: 3 };
+  const rang = (p: string) => PRIO_RANG[p] ?? 99;
+  const zeit = (a: Anfrage) => a.erstellt_am ?? "";
+  const sortiert = [...gefiltert].sort((a, b) => {
+    if (sortierung === "alt") return zeit(a).localeCompare(zeit(b));
+    if (sortierung === "prio-hoch" || sortierung === "prio-niedrig") {
+      const d = rang(a.prioritaet) - rang(b.prioritaet);
+      if (d !== 0) return sortierung === "prio-hoch" ? d : -d;
+    }
+    return zeit(b).localeCompare(zeit(a));
+  });
+  const neueste = [...anfragen].sort((a, b) => zeit(b).localeCompare(zeit(a))).slice(0, 5);
 
   const datenLaden = () => {
     fetch("/api/anfragen").then((r) => r.json()).then(setAnfragen).catch(() => {});
@@ -284,7 +299,28 @@ export function App() {
       <main className="content">
         {tab === "anfragen" && (
           <section className="grid">
-            {anfragen.map((a) => (
+            <div className="card" style={{ gridColumn: "1 / -1" }}>
+              <div className="chat-form">
+                <input value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Suche (ID, Betreff, Text)" aria-label="Anfragen durchsuchen" />
+                <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Nach Status filtern">
+                  <option value="">Alle Status</option>
+                  {statusWerte.map((w) => <option key={w} value={w}>{w}</option>)}
+                </select>
+                <select value={filterPrio} onChange={(e) => setFilterPrio(e.target.value)} aria-label="Nach Priorität filtern">
+                  <option value="">Alle Prioritäten</option>
+                  {prioWerte.map((w) => <option key={w} value={w}>{w}</option>)}
+                </select>
+                <select value={sortierung} onChange={(e) => setSortierung(e.target.value as typeof sortierung)} aria-label="Sortierung">
+                  <option value="neu">Neueste zuerst</option>
+                  <option value="alt">Älteste zuerst</option>
+                  <option value="prio-hoch">Priorität: höchste zuerst</option>
+                  <option value="prio-niedrig">Priorität: niedrigste zuerst</option>
+                </select>
+              </div>
+              <p className="status" aria-live="polite">{gefiltert.length} von {anfragen.length} Anfragen</p>
+              {gefiltert.length === 0 && <p className="status">Keine Anfrage entspricht dem Filter.</p>}
+            </div>
+            {sortiert.map((a) => (
               <article key={a.id} className="card">
                 <div className="meta-row">
                   <span className="badge">{a.id}</span>
@@ -298,15 +334,30 @@ export function App() {
                 {triageFehler[a.id] && <p className="error" role="alert">{triageFehler[a.id]}</p>}
                 {triage[a.id] && (
                   <div className="triage">
-                    <p>
-                      <strong>Kategorie:</strong> {triage[a.id].kategorie}{" "}
-                      <span className={`prio prio-${triage[a.id].prioritaet}`}>{triage[a.id].prioritaet}</span>
-                    </p>
-                    <p><strong>Zusammenfassung:</strong> {triage[a.id].zusammenfassung}</p>
-                    <p><strong>Nächster Schritt:</strong> {triage[a.id].naechster_schritt}</p>
-                    <p className="status">
-                      Tokens: {triage[a.id].input_tokens} ein / {triage[a.id].output_tokens} aus · Kosten: ${Number(triage[a.id].kosten_usd).toFixed(4)}
-                    </p>
+                    <div className="triage-kompakt">
+                      <span>
+                        <strong>KI:</strong> {triage[a.id].kategorie}{" "}
+                        <span className={`prio prio-${triage[a.id].prioritaet}`}>{triage[a.id].prioritaet}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="link-btn"
+                        aria-expanded={!!triageOffen[a.id]}
+                        aria-controls={`triage-${a.id}`}
+                        onClick={() => setTriageOffen((prev) => ({ ...prev, [a.id]: !prev[a.id] }))}
+                      >
+                        {triageOffen[a.id] ? "Details ▴" : "Details ▾"}
+                      </button>
+                    </div>
+                    {triageOffen[a.id] && (
+                      <div id={`triage-${a.id}`}>
+                        <p><strong>Zusammenfassung:</strong> {triage[a.id].zusammenfassung}</p>
+                        <p><strong>Nächster Schritt:</strong> {triage[a.id].naechster_schritt}</p>
+                        <p className="status">
+                          Tokens: {triage[a.id].input_tokens} ein / {triage[a.id].output_tokens} aus · Kosten: ${Number(triage[a.id].kosten_usd).toFixed(4)}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
               </article>
@@ -395,10 +446,6 @@ export function App() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "1.5rem", alignItems: "start" }}>
             <form onSubmit={n8nSenden} className="chat-form" style={{ flexDirection: "column", alignItems: "stretch" }}>
               <label>
-                n8n-Webhook-URL
-                <input value={n8nUrl} onChange={(e) => setN8nUrl(e.target.value)} placeholder="https://…/webhook/flowdesk-webui-ki-muster" />
-              </label>
-              <label>
                 Kunden-ID
                 <select value={n8nForm.kunde_id} onChange={(e) => setN8nForm((p) => ({ ...p, kunde_id: e.target.value }))}>
                   {KUNDEN_IDS.map((k) => <option key={k} value={k}>{k}</option>)}
@@ -418,7 +465,7 @@ export function App() {
                 Nachricht
                 <input value={n8nForm.text} onChange={(e) => setN8nForm((p) => ({ ...p, text: e.target.value }))} placeholder="Kundenmail / Störungsbeschreibung" />
               </label>
-              <button type="submit" disabled={n8nSendet}>{n8nSendet ? "KI triagiert …" : "An n8n senden"}</button>
+              <button type="submit" disabled={n8nSendet || !n8nUrl}>{n8nSendet ? "KI triagiert …" : "An n8n senden"}</button>
             </form>
             <div aria-live="polite">
             <h4>Ergebnis</h4>
@@ -441,20 +488,8 @@ export function App() {
 
           <section className="card">
             <h3>Statusliste</h3>
-            <div className="chat-form">
-              <input value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Suche (ID, Betreff, Text)" aria-label="Anfragen durchsuchen" />
-              <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Nach Status filtern">
-                <option value="">Alle Status</option>
-                {statusWerte.map((w) => <option key={w} value={w}>{w}</option>)}
-              </select>
-              <select value={filterPrio} onChange={(e) => setFilterPrio(e.target.value)} aria-label="Nach Priorität filtern">
-                <option value="">Alle Prioritäten</option>
-                {prioWerte.map((w) => <option key={w} value={w}>{w}</option>)}
-              </select>
-            </div>
-            <p className="status" aria-live="polite">{gefiltert.length} von {anfragen.length} Anfragen</p>
-            {gefiltert.length === 0 && <p className="status">Keine Anfrage entspricht dem Filter.</p>}
-            {gefiltert.map((a) => (
+            <p className="status">Die fünf zuletzt gemeldeten Anfragen. Alle Tickets findest du im Tab „Anfragen".</p>
+            {neueste.map((a) => (
               <div key={a.id} className="status-zeile">
                 <span className="badge">{a.id}</span>
                 <span>{a.betreff}</span>

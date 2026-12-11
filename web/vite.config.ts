@@ -9,6 +9,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    // Eine zentrale Umgebungsdatei im Repo-Root; ins Browser-Bundle gelangen nur Variablen mit Präfix VITE_.
+    envDir: fileURLToPath(new URL("..", import.meta.url)),
     server: {
       host: true,
       port: 5173,
