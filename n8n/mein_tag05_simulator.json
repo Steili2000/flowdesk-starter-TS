@@ -1,0 +1,228 @@
+{
+  "name": "[FlowDesk] Tag 05 · Projekt A Startpunkt Maschinen-Alarm-Einspieler (Stapel-Modus)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Tag 05 · Pflicht-Basis Projekt A: Nordwerk Maschinen-Alarm-Einspieler (Start-Gerüst)\nDieser Workflow ahmt echte Maschinen-Störungsmeldungen ohne Hardware nach und spielt sie per Webhook direkt in **`data/flowdesk.db`** ein (sofort sichtbar im FlowDesk Web-UI auf Port **`5173`**!).\n1. **Codespace vorbereiten:** Starte **`make start`**, stelle Port **`8000`** im Reiter **PORTS** auf **Public** und trage deine *Forwarded Address* in **`Simulator-Konfig` → `flowdesk_url`** ein (Schrägstrich am Ende wird automatisch entfernt).\n2. **Stapel-Modus `szene`:** **`\"alle\"`** (Standard) spielt **alle 6 Maschinen-Alarme auf 1 Klick** als 6 einzelne Items in `data/flowdesk.db` ein! **`\"zufall\"`** erzeugt 1 zufälligen Alarm (ideal für den `Takt-Trigger`), **`\"1\"`..`\"6\"`** genau eine einzelne Nordwerk-Szene.\n3. **Dein Ausbau (von 0 auf mit Fangnetz):** Hänge hinter **`Maschinen-Signal erzeugen`** den HTTP-Node **`Alarm an FlowDesk senden`** (`POST {{ $json.flowdesk_url.replace(/\\/+$/, '') }}/api/webhooks/stoerung` mit `X-Flowdesk-Secret`, `X-Idempotency-Key`, **`Retry On Fail` (`maxTries: 2`)** & **`On Error: Continue (using error output)`**) sowie Ausgang 0 **`Alarm in SQLite gespeichert`** und Ausgang 1 **`Uebertragungsfehler abgefangen`**! Danach hast du sofort 6 frische Alarme in SQLite für Wahl-Weg B & C.",
+        "height": 320,
+        "width": 980
+      },
+      "id": "656a4ed3-7021-4809-bc84-26d58e71c698",
+      "name": "Hinweis Tag 05 Projekt A",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -352,
+        -208
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "6d520c23-432c-450a-9b4c-50e2b7899ab1",
+      "name": "Manueller Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -352,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "fd9e8944-d575-41c4-9c96-01d4a8a60d95",
+      "name": "Takt-Trigger (alle 2 Min.)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -352,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4ed8e0f6-342b-5335-a76a-51d47c77ca69",
+              "name": "flowdesk_url",
+              "value": "http://localhost:8000",
+              "type": "string"
+            },
+            {
+              "id": "cc81f1f6-3d80-5125-9231-c32df46d96af",
+              "name": "webhook_secret",
+              "value": "nordwerk-demo-webhook-secret",
+              "type": "string"
+            },
+            {
+              "id": "b82600fc-99e7-5790-8202-3077c16bb43c",
+              "name": "szene",
+              "value": "all",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "6a788b3a-cc1d-4446-a146-ae78f88db69d",
+      "name": "Simulator-Konfig",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -96,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Simulator-Konfig').first().json || $input.first().json || {};\nconst flowdesk_url = String(cfg.flowdesk_url || 'http://localhost:8000').trim().replace(/\\/+$/, '');\nconst webhook_secret = String(cfg.webhook_secret || 'nordwerk-demo-webhook-secret');\n\nconst KATALOG = [\n  {\n    szene: 1,\n    maschine: 'Waermepumpe NW-800 / NW-600',\n    anlage_id: 'NW-800-HH1',\n    kunde_id: 'K-101',\n    kunde_firma: 'AlsterLogistik Kontor GmbH (Hamburg)',\n    vertrag_nummer: 'VTR-2026-041',\n    stoerungscode: 'WP-E04',\n    erwartete_prio: 'kritisch',\n    messwert: 'Vorlauf 76,4 C (Grenzwert 65 C)',\n    meldung: 'Maschinen-Alarm: Sicherheitsabschaltung wegen Uebertemperatur am Vorlauf (76,4 C) an Waermepumpe NW-800-HH1. Sensor NW-SENS-804 (145 EUR) pruefen - NICHT neu starten!',\n  },\n  {\n    szene: 2,\n    maschine: 'Smart-Meter-Gateway SMG-4',\n    anlage_id: 'SMG-4-BS2',\n    kunde_id: 'K-102',\n    kunde_firma: 'HarzWerk Metallbau KG (Braunschweig)',\n    vertrag_nummer: 'VTR-2026-089',\n    stoerungscode: 'SM-12',\n    erwartete_prio: 'hoch',\n    messwert: '0 Messpakete seit 180 Min., Status-LED blinkt orange',\n    meldung: 'Maschinen-Alarm: Smart-Meter-Gateway SMG-4-BS2 sendet seit 3 Stunden keine Messwerte (LED blinkt orange). Fernwartung ueber LAN pruefen (70 % Loesungsquote), Plombe NICHT oeffnen!',\n  },\n  {\n    szene: 3,\n    maschine: 'Klima-Zentrale KZ-12',\n    anlage_id: 'KZ-12-HA1',\n    kunde_id: 'K-103',\n    kunde_firma: 'LeineMed Praxisverbund (Hannover)',\n    vertrag_nummer: 'VTR-2025-112 (abgelaufen)',\n    stoerungscode: 'KZ-E01',\n    erwartete_prio: 'kritisch',\n    messwert: 'Kompressor-Hochdruck 29,8 bar (Grenzwert 25 bar)',\n    meldung: 'Maschinen-Alarm: Kompressor-Ueberdruck an Klima-Zentrale KZ-12-HA1 (29,8 bar) - Sofort-Stopp aktiv! Kein Neustart, Kaelteleitung geschlossen lassen. Hinweis: Vertrag VTR-2025-112 ist abgelaufen!',\n  },\n  {\n    szene: 4,\n    maschine: 'Konferenz-Display KD-75 / KD-65',\n    anlage_id: 'KD-75-HB4',\n    kunde_id: 'K-104',\n    kunde_firma: 'WeserCampus Bildung e.V. (Bremen)',\n    vertrag_nummer: 'VTR-2026-155',\n    stoerungscode: 'KD-E02',\n    erwartete_prio: 'normal',\n    messwert: 'HDMI-2 Sync-Verlust (14 Aussetzer/Min.), Firmware v4.3.1',\n    meldung: 'Maschinen-Alarm: Konferenz-Display KD-75-HB4 meldet Flackern und Sync-Verlust an HDMI-2. Erste Hilfe: kurzes Kabel an HDMI-1, 60-s-Kaltstart, Firmware v4.3.2 pruefen (Ersatzteil NW-HDMI-PRO 89 EUR).',\n  },\n  {\n    szene: 5,\n    maschine: 'Wallbox WB-3 / WB-5',\n    anlage_id: 'WB-5-HH2',\n    kunde_id: 'K-101',\n    kunde_firma: 'AlsterLogistik Kontor GmbH (Hamburg)',\n    vertrag_nummer: 'VTR-2026-041',\n    stoerungscode: 'WB-E01',\n    erwartete_prio: 'hoch',\n    messwert: 'RFID-Leser Fehler 0x04, Status-LED dauerhaft rot',\n    meldung: 'Maschinen-Alarm: Wallbox WB-5-HH2 zeigt rote Dauer-LED und blockiert RFID-Ladekarte. Erste Hilfe: 30 s abstecken, Sicherung 60 s aus/ein, 2. RFID-Karte testen (NW-WB-RFID 165 EUR). 400-V-Gehaeuse NICHT oeffnen!',\n  },\n  {\n    szene: 6,\n    maschine: 'Waermepumpe NW-800 / NW-600',\n    anlage_id: 'NW-800-HH1',\n    kunde_id: 'K-101',\n    kunde_firma: 'AlsterLogistik Kontor GmbH (Hamburg)',\n    vertrag_nummer: 'VTR-2026-041',\n    stoerungscode: 'WP-W02',\n    erwartete_prio: 'niedrig',\n    messwert: '2.512 Betriebsstunden (Wartungsschwelle 2.500 h)',\n    meldung: 'Maschinen-Alarm: Waermepumpe NW-800-HH1 hat 2.512 Betriebsstunden erreicht - regulaere Filterwartung WP-W02 faellig (kein Sicherheitsrisiko).',\n  },\n];\n\n// szene: 'alle' -> alle 6 Maschinen-Alarme als 6 einzelne n8n-Items (Stapel-Import auf 1 Klick!)\n// szene: 'zufall' (oder Legacy '0') -> 1 zufaelliger Alarm fuer den Takt-Trigger\n// szene: '1'..'6' -> genau diese eine Nordwerk-Szene\nconst rawSzene = String(cfg.szene ?? 'alle').trim().toLowerCase();\nlet ausgewaehlt = [];\nlet gewaehlterModus = 'alle';\n\nif (rawSzene === 'alle' || rawSzene === 'all' || rawSzene === '*') {\n  ausgewaehlt = KATALOG;\n  gewaehlterModus = 'alle';\n} else if (rawSzene === 'zufall' || rawSzene === 'random' || rawSzene === '0' || rawSzene === '') {\n  const idx = Math.floor(Math.random() * KATALOG.length);\n  ausgewaehlt = [KATALOG[idx]];\n  gewaehlterModus = 'zufall';\n} else {\n  const nr = Number(rawSzene);\n  if (Number.isInteger(nr) && nr >= 1 && nr <= KATALOG.length) {\n    ausgewaehlt = [KATALOG[nr - 1]];\n    gewaehlterModus = `einzeln-${nr}`;\n  } else {\n    const idx = Math.floor(Math.random() * KATALOG.length);\n    ausgewaehlt = [KATALOG[idx]];\n    gewaehlterModus = 'zufall';\n  }\n}\n\n// Minuten-Stempel verhindert Doppel-Fluten bei versehentlichem Doppelklick in derselben Minute,\n// erlaubt aber ab der naechsten Minute jederzeit einen frischen Stapel-Lauf!\nconst jetzt = new Date();\nconst pad = (n) => String(n).padStart(2, '0');\nconst minutenStempel = `${jetzt.getUTCFullYear()}${pad(jetzt.getUTCMonth() + 1)}${pad(jetzt.getUTCDate())}-${pad(jetzt.getUTCHours())}${pad(jetzt.getUTCMinutes())}`;\nconst zeitstempel = jetzt.toISOString();\n\nreturn ausgewaehlt.map((alarm) => ({\n  json: {\n    flowdesk_url,\n    webhook_secret,\n    modus: gewaehlterModus,\n    gesamt_im_stapel: ausgewaehlt.length,\n    szene_gewaehlt: alarm.szene,\n    maschine: alarm.maschine,\n    anlage_id: alarm.anlage_id,\n    kunde_id: alarm.kunde_id,\n    kunde_firma: alarm.kunde_firma,\n    vertrag_nummer: alarm.vertrag_nummer,\n    stoerungscode: alarm.stoerungscode,\n    erwartete_prio: alarm.erwartete_prio,\n    messwert: alarm.messwert,\n    meldung: alarm.meldung,\n    idempotency_key: `sim-maschine-s${alarm.szene}-${minutenStempel}`,\n    zeitstempel,\n  },\n}));"
+      },
+      "id": "6ec70a0a-b0b7-4c68-8e61-d3e0aa5a1d84",
+      "name": "Maschinen-Signal erzeugen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.flowdesk_url.replace(/\\/+$/, '') }}/api/webhooks/stoerung",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Flowdesk-Secret",
+              "value": "={{ $json.webhook_secret }}"
+            },
+            {
+              "name": "X-Idempotency-Key",
+              "value": "={{ $json.idempotency_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  kunde_id: $json.kunde_id,\n  anlage_id: $json.anlage_id,\n  stoerungscode: $json.stoerungscode,\n  meldung: $json.meldung,\n  kategorie: $json.kategorie,\n  prioritaet: $json.erwartete_prio,\n  zeitstempel: new Date().toISOString()\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        400,
+        208
+      ],
+      "id": "4bac12d6-7380-4474-871e-d8b9c1c35d09",
+      "name": "HTTP Request",
+      "retryOnFail": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cd0172a3-1eb1-4f09-b2cc-4aca875a144b",
+              "name": "status",
+              "value": "abgefangen",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        304
+      ],
+      "id": "5cecc64d-570c-4697-ac69-e86ff8ecad98",
+      "name": "Fallback-Protokoll"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manueller Start": {
+      "main": [
+        [
+          {
+            "node": "Simulator-Konfig",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Takt-Trigger (alle 2 Min.)": {
+      "main": [
+        [
+          {
+            "node": "Simulator-Konfig",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simulator-Konfig": {
+      "main": [
+        [
+          {
+            "node": "Maschinen-Signal erzeugen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Maschinen-Signal erzeugen": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fallback-Protokoll",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "644e56f5-9119-494b-866e-2bd4bc75dc02",
+  "meta": {
+    "instanceId": "e665d2f4ef6dfe1df3aedcc12e41fc5336fa92052da18b33cacf8c59e5cb80a4"
+  },
+  "nodeGroups": [],
+  "id": "7S0mjLxpopuuuAjn",
+  "tags": []
+}

@@ -1,0 +1,201 @@
+{
+  "name": "[FlowDesk] Tag 05 · Startpunkt Fehlerbehandlung (503-Resilienz)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Tag 05 · Kurz-Übung Resilienz: 503-Störung sauber abfangen (`/mock/v1`)\n1. **Codespace & Port `8000` vorbereiten:** Starte im Codespace **`make start`**, stelle unten im Reiter **PORTS** Port **`8000`** per Rechtsklick auf **Public** und trage deine *Forwarded Address* in **`FlowDesk-Bruecke` → `flowdesk_url`** ein (ein `/` am Ende wird automatisch entfernt).\n2. **Roten 503-Abbruch live sehen:** Klicke unverändert auf **Execute workflow** – **`Stoerungs-Test`** steuert `mock-ausfall` über `/mock/v1` an und der ungeschützte HTTP-Node **`Instabiler Dienst`** bricht sofort rot mit HTTP **`503`** ab (zu `0 €`, ohne Port `8099`!).\n3. **Deine Ausbau-Aufgabe:** Öffne **`Instabiler Dienst` → Settings**, aktiviere **Retry On Fail** (`Max Tries: 2`, `Wait Between Tries: 1000 ms`) sowie **On Error: Continue (using error output)** und verbinde Ausgang 0 → **`Erfolg`**, Ausgang 1 → **`Fallback-Protokoll`**!\n4. **Wichtig:** Wenn du am Ende des Tages fertig bist, stelle Port **`8000`** im Reiter **PORTS** wieder auf **Private** zurück!",
+        "height": 295,
+        "width": 840
+      },
+      "id": "d4fd826a-7e27-49f2-a081-eb2334e01092",
+      "name": "Hinweis Tag 05",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -272,
+        -160
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "e228e3e1-1870-43a1-b0f9-6ecc0c88e5a3",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -272,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "760264dd-d007-53ff-a4d6-cc20f1a9ef98",
+              "name": "flowdesk_url",
+              "value": "http://localhost:8000",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "badf6a7a-4dc6-412f-a160-b871823012d2",
+      "name": "FlowDesk-Bruecke",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -48,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a2611d32-186d-5cb1-8217-b7c760b275f3",
+              "name": "basis_url",
+              "value": "={{ $json.flowdesk_url.replace(/\\/+$/, '') }}/mock/v1",
+              "type": "string"
+            },
+            {
+              "id": "1cd24455-61d1-5e97-819d-abfb69768881",
+              "name": "modell",
+              "value": "mock-ausfall",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "b260640f-e893-4b83-8a07-0ccce6b392a7",
+      "name": "Stoerungs-Test",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        192,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.basis_url.replace(/\\/+$/, '') }}/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer mock-key"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.modell, messages: [{ role: \"user\", content: \"Resilienz-Test Tag 05\" }] }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "26352375-eda7-4175-983e-2577ab14a5f8",
+      "name": "Instabiler Dienst",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        192
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cd0172a3-1eb1-4f09-b2cc-4aca875a144b",
+              "name": "status",
+              "value": "abgefangen",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        288
+      ],
+      "id": "e4fcb6cd-9749-49b2-b6e3-c5c3fbd0b3b8",
+      "name": "Fallback-Protokoll"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "FlowDesk-Bruecke",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FlowDesk-Bruecke": {
+      "main": [
+        [
+          {
+            "node": "Stoerungs-Test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stoerungs-Test": {
+      "main": [
+        [
+          {
+            "node": "Instabiler Dienst",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instabiler Dienst": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fallback-Protokoll",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "840c74ac-1181-4b6f-bb50-0f546bccd05c",
+  "meta": {
+    "instanceId": "e665d2f4ef6dfe1df3aedcc12e41fc5336fa92052da18b33cacf8c59e5cb80a4"
+  },
+  "nodeGroups": [],
+  "id": "FujeVTbAjJd2N2me",
+  "tags": []
+}
