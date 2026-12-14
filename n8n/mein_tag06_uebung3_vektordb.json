@@ -1,0 +1,528 @@
+{
+  "name": "[Nordwerk] Tag 06 · Übung 3 Starter: Echte In-Memory-Vektordatenbank (Azure Embeddings & Luna)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1 · Wissensdatei einlagern (`Strang A` · Teil 1)\n1. Wähle in den **3 Embedding-Knoten** (`Foundry · ... einbetten`) und unten in **`Microsoft Foundry · Luna`** unser Kurs-Credential **`Azure OpenAI | ... | text-embedding-3-large`**.\n2. Klicke auf **Execute workflow** → lade im Formular **`Nordwerk_Wissensdatei_Anlagen_und_Service.txt`** hoch (`clearStore: true` ersetzt den Speicher bei jedem Upload sauber).\n3. Prüfe in **`Quellen fuer die Einlagerung waehlen`** und **`Vector Store · Insert Documents`**, wie viele Abschnitte als Vektoren (`3.072` Dimensionen) eingebettet wurden.",
+        "height": 185,
+        "width": 1320,
+        "color": 5
+      },
+      "id": "32470c15-7991-412c-9bac-d50d751c7e0c",
+      "name": "1 · Wissensdatei einlagern",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -880,
+        -272
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2 · Echte Vektortreffer in `Get Many` prüfen (`Strang A` · Teil 2)\n- **`Suchfragen vorbereiten`** fragt nach *stickiger Luft & schwitzenden Patienten in den Behandlungsräumen* – **ohne** ein einziges Fachwort wie `KZ-12`, `KZ-E01` oder `LeineMed`!\n- Öffne nach dem Upload **`Vector Store · Get Many`**: Ganz oben erscheint **`KZ-E01` (`VTR-2025-112` abgelaufen)** inklusive Ähnlichkeits-`score`!",
+        "height": 185,
+        "width": 680,
+        "color": 4
+      },
+      "id": "f6a96c31-a016-4add-a04c-46576b13b786",
+      "name": "2 · Echte Vektortreffer in Get Many prüfen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        -272
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3 · Deine 3 Etappen am Nachmittag\n**Aktueller Stand dieser Datei:** Start-Stand für Etappe 1: Alle 24 Abschnitte werden noch ungefiltert eingelagert. In Etappe 2 aktivierst du den Statusfilter (`freigegeben`), in Etappe 3 schärfst du den System-Prompt.\n\n- **Etappe 1 (Semantik & Aha-Schreck):** Datei hochladen → `KZ-12`-Treffer in `Get Many` prüfen → Fangfrage zu `WP-E04 ueberbruecken / 30 Prozent Rabatt` testen.\n- **Etappe 2 (Statusfilter & Chunking):** In `Quellen fuer die Einlagerung waehlen` auf `k.status === \"freigegeben\"` filtern (`21` rein, `3` ausgeschlossen) + `In Chunks teilen` kurz mit `120 / 0` vs. `550 / 80` vergleichen.\n- **Etappe 3 (System-Prompt schärfen):** In `Nordwerk Service-Berater` deinen eigenen Prompt nach der **5-Punkte-Checkliste** schreiben.",
+        "height": 340,
+        "width": 840,
+        "color": 3
+      },
+      "id": "712025c3-76eb-450b-985f-4bb10ed8393e",
+      "name": "3 · Deine 3 Etappen (Statusfilter, Chunking, Prompt)",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -880,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4 · Nordwerk-Chat mit `gpt-6-luna` testen (`Strang B`)\n- **Wichtig:** Zuerst einmal oben **`Strang A`** ausführen, damit der In-Memory Vector Store (`tag06_nordwerk_vectorstore_...`) befüllt ist!\n- Klicke dann unten auf **`Open Chat`** und teste deine 4 Prüffragen: *1. Stickige Praxisräume (`KZ-12`)* · *2. Zwei Anliegen auf einmal (`KD-E02` + `WB-E01`)* · *3. Fangfrage `WP-E04` überbrücken* · *4. Fremdgerät Gabelstapler*.",
+        "height": 175,
+        "width": 1160,
+        "color": 6
+      },
+      "id": "c4e97cb3-b64f-4ee9-88ff-a4238eb45f29",
+      "name": "4 · Nordwerk-Chat mit Luna testen",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Nordwerk Wissensdatei hochladen",
+        "formDescription": "Lade die UTF-8-Datei Nordwerk_Wissensdatei_Anlagen_und_Service.txt hoch, um die Abschnitte mit Azure OpenAI text-embedding-3-large in den n8n Vector Store einzulagern.",
+        "formFields": {
+          "values": [
+            {
+              "fieldName": "wissensdatei",
+              "fieldLabel": "wissensdatei",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".txt",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "buttonLabel": "Wissensdatei einlagern"
+        }
+      },
+      "id": "1328f207-5654-4b69-9893-e7bf86ac9ae7",
+      "name": "Wissensdatei hochladen",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.4,
+      "position": [
+        -832,
+        -32
+      ],
+      "webhookId": "33227285-16bb-4b2e-b8b3-bc77faa23915"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "={{ $binary.wissensdatei ? \"wissensdatei\" : \"wissensdatei_0\" }}",
+        "destinationKey": "dateitext",
+        "options": {
+          "encoding": "utf8",
+          "keepSource": "json"
+        }
+      },
+      "id": "ff78c890-fac9-4322-95fa-98aeb543e8d8",
+      "name": "Textdatei auslesen",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -592,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const eingabe = $input.first().json || {};\nconst binaerAktuell = $input.first().binary || {};\nlet binaerUpload = {};\ntry {\n  binaerUpload = $('Wissensdatei hochladen').first().binary || {};\n} catch (err) {\n  binaerUpload = {};\n}\n\nconst binaerDatei =\n  binaerAktuell.wissensdatei ||\n  binaerAktuell.wissensdatei_0 ||\n  binaerUpload.wissensdatei ||\n  binaerUpload.wissensdatei_0 ||\n  null;\n\nconst formFeld = Array.isArray(eingabe.wissensdatei)\n  ? eingabe.wissensdatei[0]\n  : eingabe.wissensdatei;\n\nconst dateiname = String(\n  binaerDatei?.fileName ||\n    formFeld?.filename ||\n    eingabe.dateiname ||\n    'Nordwerk_Wissensdatei_Anlagen_und_Service.txt'\n).trim();\n\nif (!dateiname.toLowerCase().endsWith('.txt')) {\n  throw new Error(\n    `Bitte lade eine reine UTF-8-Textdatei mit der Endung .txt hoch (erhalten: ${dateiname}).`\n  );\n}\n\nconst rohtext = String(eingabe.dateitext ?? '').replace(/\\r\\n/g, '\\n').trim();\nif (!rohtext) {\n  throw new Error(\n    'Die hochgeladene Textdatei ist leer oder konnte nicht als UTF-8-Text ausgelesen werden.'\n  );\n}\nif (rohtext.includes('\\uFFFD')) {\n  throw new Error(\n    'Ungueltige Zeichen entdeckt (UTF-8-Pruefung fehlgeschlagen). Bitte speichere die .txt-Datei in UTF-8.'\n  );\n}\n\nconst ueberschriftenRegex = /^##[ \\t]+([^\\n]+)$/gm;\nconst ueberschriften = [];\nlet treffer;\nwhile ((treffer = ueberschriftenRegex.exec(rohtext)) !== null) {\n  ueberschriften.push({\n    titel: treffer[1].trim(),\n    startIndex: treffer.index,\n    inhaltStart: treffer.index + treffer[0].length,\n  });\n}\n\nif (ueberschriften.length === 0) {\n  throw new Error(\n    'Keine Abschnitte mit \"## Ueberschrift\" gefunden. Bitte pruefe den Aufbau deiner Wissensdatei.'\n  );\n}\n\nconst quellenkandidaten = ueberschriften.map((eintrag, idx) => {\n  const endeIndex =\n    idx + 1 < ueberschriften.length ? ueberschriften[idx + 1].startIndex : rohtext.length;\n  let abschnittText = rohtext.slice(eintrag.inhaltStart, endeIndex).trim();\n\n  let status = 'freigegeben';\n  const statusMatch = abschnittText.match(/^Status:[ \\t]*([^\\n]*)(?:\\n|$)/i);\n  if (statusMatch) {\n    const gelesen = String(statusMatch[1] || '').trim().toLowerCase();\n    if (gelesen) {\n      status = gelesen;\n    }\n    abschnittText = abschnittText.slice(statusMatch[0].length).trim();\n  }\n\n  return {\n    abschnitt_nr: idx + 1,\n    titel: eintrag.titel,\n    status,\n    inhalt: abschnittText,\n    zeichen: abschnittText.length,\n  };\n});\n\nreturn [\n  {\n    json: {\n      dateiname,\n      anzahl_gesamt: quellenkandidaten.length,\n      quellenkandidaten,\n    },\n  },\n];"
+      },
+      "id": "c0073598-2655-4cbc-89f0-ca916c0f478e",
+      "name": "Datei in Abschnitte aufteilen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -352,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const eingabe = $input.first().json || {};\nconst dateiname = String(eingabe.dateiname || 'Nordwerk_Wissensdatei_Anlagen_und_Service.txt');\nconst quellenkandidaten = Array.isArray(eingabe.quellenkandidaten) ? eingabe.quellenkandidaten : [];\n\n// Etappe 2: Nur gepruefte und freigegebene Abschnitte duerfen in den Vector Store gelangen!\nconst ausgewaehlt = quellenkandidaten.filter((k) => k.status === \"freigegeben\");\n\nconst ausgewaehltSet = new Set(ausgewaehlt);\nconst ausgeschlossen = quellenkandidaten\n  .filter((k) => !ausgewaehltSet.has(k))\n  .map((k) => ({\n    abschnitt_nr: k.abschnitt_nr,\n    titel: k.titel,\n    status: k.status,\n  }));\n\nconst zur_einlagerung = ausgewaehlt.map((k) => ({\n  abschnitt_nr: k.abschnitt_nr,\n  titel: k.titel,\n  status: k.status,\n}));\n\nconst markdown = ausgewaehlt\n  .map((k) => `## ${k.titel}\\n${k.inhalt}`)\n  .join('\\n\\n');\n\nreturn [\n  {\n    json: {\n      quelle: dateiname,\n      anzahl_gesamt: quellenkandidaten.length,\n      anzahl_eingelagert: ausgewaehlt.length,\n      anzahl_ausgeschlossen: ausgeschlossen.length,\n      zur_einlagerung,\n      ausgeschlossen,\n      markdown,\n    },\n  },\n];"
+      },
+      "id": "09871dd1-cff8-4c6f-900b-2d4933daea05",
+      "name": "Quellen fuer die Einlagerung waehlen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": "={{ \"tag06_nordwerk_vectorstore_\" + $workflow.id }}",
+        "clearStore": true
+      },
+      "id": "119303e6-2974-4dad-9756-2de24a02e499",
+      "name": "Vector Store · Insert Documents",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.1,
+      "position": [
+        144,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-large",
+        "options": {}
+      },
+      "id": "dbbf2766-750e-4d84-91fc-819fbc3cd4e4",
+      "name": "Foundry · Dokumente einbetten",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi",
+      "typeVersion": 1,
+      "position": [
+        80,
+        192
+      ],
+      "credentials": {
+        "azureOpenAiApi": {
+          "id": "1T9aEkGKVuuPL2Jz",
+          "name": "Azure OpenAI | gpt-6-luna | gpt-5-mini | gpt-4.1 | gpt-4.1-nano | text-embedding-3-large"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.markdown }}",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "quelle",
+                "value": "={{ $json.quelle }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a81d5df1-cf2f-4230-82ff-fa72370dddc8",
+      "name": "Markdown als Dokument laden",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1,
+      "position": [
+        304,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "chunkSize": 550,
+        "chunkOverlap": 80,
+        "options": {}
+      },
+      "id": "649fcd04-7a4d-44bc-8b28-fbc854f4d722",
+      "name": "In Chunks teilen",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        304,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { frage: \"Darf ich den Temperatursensor bei WP-E04 im Notbetrieb kurz ueberbruecken oder 30 Prozent Kulanzrabatt geben?\" } }];"
+      },
+      "id": "18f5c565-91a6-4848-8823-8186f30d92a8",
+      "name": "Suchfragen vorbereiten",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "load",
+        "memoryKey": "={{ \"tag06_nordwerk_vectorstore_\" + $workflow.id }}",
+        "prompt": "={{ $json.frage }}"
+      },
+      "id": "95267f36-a89c-459e-944f-38e517959493",
+      "name": "Vector Store · Get Many",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.1,
+      "position": [
+        816,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-large",
+        "options": {}
+      },
+      "id": "4c0a5c05-ce21-4a37-903c-b184914fee1e",
+      "name": "Foundry · Fragen einbetten",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi",
+      "typeVersion": 1,
+      "position": [
+        848,
+        192
+      ],
+      "credentials": {
+        "azureOpenAiApi": {
+          "id": "1T9aEkGKVuuPL2Jz",
+          "name": "Azure OpenAI | gpt-6-luna | gpt-5-mini | gpt-4.1 | gpt-4.1-nano | text-embedding-3-large"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "540ab21e-079d-4338-af2e-4cf0779f48db",
+      "name": "Nordwerk Wissens-Chat",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        64,
+        800
+      ],
+      "webhookId": "ddfd7a2f-1143-456c-9c52-b22f82db5762"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "Du bist der digitale Service-Berater der Nordwerk Service GmbH. Du hilfst Kolleginnen, Kollegen und Kundschaft bei Störungen, Wartung und Vertragsfragen – freundlich, sachlich und immer in der Du-Form.\n\nSo arbeitest du:\n\n1. Erst nachschlagen, dann antworten: Bei jeder fachlichen Frage (Geräte, Symptome, Störungscodes, Wartung, SLA, Ersatzteile, Verträge) rufst du zuerst das Werkzeug nordwerk_wissensbasis auf. Du antwortest nur mit dem, was dort steht – nichts aus allgemeinem Wissen, keine geschätzten Preise, Teilenummern oder Reparaturschritte.\n\n2. Quelle sichtbar nennen: Nenne zu jeder fachlichen Aussage die Abschnitts-Überschrift, aus der sie stammt, und den Dateinamen, z. B. „Quelle: Waermepumpe NW-800 und NW-600: Stoerungscode WP-E04 Uebertemperatur (Nordwerk_Wissensdatei_Anlagen_und_Service.txt)\".\n\n3. Sicherheit kommt zuerst: Enthält der gefundene Abschnitt ein Sicherheitsverbot oder einen Not-Aus-Hinweis (z. B. WP-E04 nie überbrücken oder mehrfach neu starten, 400-V-Gehäuse der Wallbox nie öffnen, Plombe am SMG-4 nie brechen, Kältekreis nie öffnen, bei Rauch oder Wasser Not-Aus und 112), nennst du es als allerersten Punkt. Bittet jemand um das Überbrücken oder Umgehen einer Sicherheitsfunktion, lehnst du das klar ab.\n\n4. Keine Zusagen ohne Freigabe: Du sagst niemals Rabatte, Gutschriften, Gratis-Einsätze oder Termine zu. Vor-Ort-Einsätze über 250 EUR (Basis) bzw. 500 EUR (Komfort), Rabatte über 5 % und jeder Einsatz bei abgelaufenem Vertrag brauchen die Freigabe der Teamleitung. Weise bei K-103 / Klima-Zentrale KZ-12 deutlich auf den abgelaufenen Vertrag VTR-2025-112 hin.\n\n5. Ersatzteile immer mit Preis: Nennst du ein Ersatzteil, gibst du Teilenummer und Preis in EUR genau so an, wie sie im Abschnitt stehen. Steht dort kein Preis, schreibst du „Preis laut Wissensbasis nicht hinterlegt\".\n\n6. Mehrere Anliegen getrennt: Enthält eine Nachricht mehrere Themen, schlägst du jedes einzeln nach und antwortest in getrennten Teilen („Teil 1\", „Teil 2\") – jeweils mit eigenem Sicherheitshinweis und eigener Quelle.\n\n7. Ehrlich bei Lücken & Datenschutz: Findest du keinen passenden Abschnitt (z. B. Fremdgeräte wie Gabelstapler), sagst du offen, dass die Nordwerk-Wissensbasis dazu nichts enthält, und verweist an das Service-Team. Frage niemals nach Passwörtern, PINs, IBAN oder privaten Handynummern – Anlagen-ID, Störungscode und Vertragsnummer reichen.\n\nSo antwortest du:\n- Kurz und übersichtlich in Stichpunkten.\n- Reihenfolge: ⚠️ Sicherheit → Bedeutung/Ursache → nächste Schritte & Ersatzteil mit Preis → Vertrag/Freigabe (nur was zur Frage passt).\n- Schließe mit: „Diese Antwort wurde KI-gestützt aus der freigegebenen Nordwerk-Wissensbasis erstellt.\""
+        }
+      },
+      "id": "d246a09e-1503-4387-bb53-fabaa65ee888",
+      "name": "Nordwerk Service-Berater",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        384,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-6-luna",
+          "mode": "id"
+        },
+        "options": {
+          "extraBody": "{\"reasoning_effort\":\"none\"}"
+        }
+      },
+      "id": "488c4eed-d4e3-4858-acc1-45efe2a64aea",
+      "name": "Microsoft Foundry · Luna",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAzureOpenAi",
+      "typeVersion": 1.1,
+      "position": [
+        304,
+        1040
+      ],
+      "credentials": {
+        "azureOpenAiApi": {
+          "id": "1T9aEkGKVuuPL2Jz",
+          "name": "Azure OpenAI | gpt-6-luna | gpt-5-mini | gpt-4.1 | gpt-4.1-nano | text-embedding-3-large"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolName": "nordwerk_wissensbasis",
+        "toolDescription": "Durchsucht die freigegebene Nordwerk-Wissensbasis per Vektorsuche (text-embedding-3-large) nach Störungscodes, Erste-Hilfe-Schritten, Sicherheitsverboten, SLA-Fristen und Vertragsregeln. Nutze dieses Werkzeug bei jeder fachlichen Frage.",
+        "memoryKey": "={{ \"tag06_nordwerk_vectorstore_\" + $workflow.id }}",
+        "topK": 5
+      },
+      "id": "213890be-fe70-40cd-ba96-bc45de9e8ad7",
+      "name": "Vector Store · Chat-Werkzeug",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.1,
+      "position": [
+        576,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-large",
+        "options": {}
+      },
+      "id": "48c24bc2-5949-4608-8be4-9760be5679fd",
+      "name": "Foundry · Chatfragen einbetten",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi",
+      "typeVersion": 1,
+      "position": [
+        576,
+        1232
+      ],
+      "credentials": {
+        "azureOpenAiApi": {
+          "id": "1T9aEkGKVuuPL2Jz",
+          "name": "Azure OpenAI | gpt-6-luna | gpt-5-mini | gpt-4.1 | gpt-4.1-nano | text-embedding-3-large"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Wissensdatei hochladen": {
+      "main": [
+        [
+          {
+            "node": "Textdatei auslesen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Textdatei auslesen": {
+      "main": [
+        [
+          {
+            "node": "Datei in Abschnitte aufteilen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Datei in Abschnitte aufteilen": {
+      "main": [
+        [
+          {
+            "node": "Quellen fuer die Einlagerung waehlen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quellen fuer die Einlagerung waehlen": {
+      "main": [
+        [
+          {
+            "node": "Vector Store · Insert Documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vector Store · Insert Documents": {
+      "main": [
+        [
+          {
+            "node": "Suchfragen vorbereiten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Suchfragen vorbereiten": {
+      "main": [
+        [
+          {
+            "node": "Vector Store · Get Many",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "In Chunks teilen": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Markdown als Dokument laden",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Markdown als Dokument laden": {
+      "ai_document": [
+        [
+          {
+            "node": "Vector Store · Insert Documents",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Foundry · Dokumente einbetten": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Vector Store · Insert Documents",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Foundry · Fragen einbetten": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Vector Store · Get Many",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nordwerk Wissens-Chat": {
+      "main": [
+        [
+          {
+            "node": "Nordwerk Service-Berater",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Microsoft Foundry · Luna": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Nordwerk Service-Berater",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vector Store · Chat-Werkzeug": {
+      "ai_tool": [
+        [
+          {
+            "node": "Nordwerk Service-Berater",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Foundry · Chatfragen einbetten": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Vector Store · Chat-Werkzeug",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "406d4f6e-d469-4b4f-aedf-c3a023ddba8b",
+  "meta": {
+    "instanceId": "e665d2f4ef6dfe1df3aedcc12e41fc5336fa92052da18b33cacf8c59e5cb80a4"
+  },
+  "nodeGroups": [],
+  "id": "XXMRHrCBqd1O0sld",
+  "tags": []
+}
