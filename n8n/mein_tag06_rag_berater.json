@@ -1,0 +1,499 @@
+{
+  "name": "[FlowDesk] Tag 06 · Übung 2 Start: RAG-Service-Berater mit Quellen [1]",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Tag 06 · Übung 2 (Start): Dein Nordwerk RAG-Service-Berater (`Gpt-6-luna` + Live-SQLite)\n1. **Vorbereitung:** `make start` läuft, Port **`8000`** steht im Reiter **PORTS** auf **`Public`**. Trage deine *Forwarded Address* (ohne `/`) in **`FlowDesk-Konfig`** (und unten in **`USV-Import-Konfig`**) ein.\n2. **Teil A (Oben – Chat-Berater bauen):** Ersetze `Start-Vorschau im Chat` durch:\n   - `POST /api/wissen/fragen` → `RAG-Kontext aufbereiten` → `If: Beleg gefunden?` *(Quereinstieg: `Z_Tag06_Uebung2_Zwischenstand_RAG_Abruf.json`!)*\n   - Oben (`true`): **`OpenAI` (`Gpt-6-luna`, `options: {}` ohne `maxTokens`!)** mit deinem **eigenen 5-Punkte-System-Prompt** → `Chat-Antwort ausgeben` (`{ output }`).\n   - Unten (`false`): Ehrliche Wissenslücke ohne Halluzination!\n3. **Teil B (Unten – 1-Klick-Import `17_notstrom_usv.md`):** Erst `USV-09` im Chat fragen (Lücke!), dann unten **Execute workflow** klicken und 10 Sek. später `USV-09` erneut im Chat & auf Port `5173` fragen!",
+        "height": 290,
+        "width": 1120
+      },
+      "id": "7507fc53-dd68-413d-849f-097216a0c2cb",
+      "name": "Hinweis Tag 06 Uebung 2 Start",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -432,
+        -304
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "29217620-4fed-4a3a-a983-40501b4db67a",
+      "name": "Nordwerk RAG-Chat",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -432,
+        64
+      ],
+      "webhookId": "b186647e-5f2a-4eb3-a1d1-e0f0d07688de"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7b82ab6f-667e-5b2b-8407-9d368bbfaf3c",
+              "name": "flowdesk_url",
+              "value": "http://localhost:8000",
+              "type": "string"
+            },
+            {
+              "id": "572becc8-9bf2-5e79-8af1-bc681666aa82",
+              "name": "webhook_secret",
+              "value": "nordwerk-demo-webhook-secret",
+              "type": "string"
+            },
+            {
+              "id": "d5c19934-5f1d-5564-923d-ef6dff49e192",
+              "name": "mindest_score",
+              "value": 0.4,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "72fbecff-e62a-43e8-bb2c-08cafad8ac78",
+      "name": "FlowDesk-Konfig",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -192,
+        64
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "93d43d86-917e-4296-9de3-12726d2c277d",
+      "name": "1-Klick USV-Handbuch importieren",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -432,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a045c917-3bba-524a-aa6b-b2e64302f187",
+              "name": "flowdesk_url",
+              "value": "http://localhost:8000",
+              "type": "string"
+            },
+            {
+              "id": "3a1bb302-749e-5f40-bd44-7b021539a291",
+              "name": "webhook_secret",
+              "value": "nordwerk-demo-webhook-secret",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "66484074-14cf-4c59-a35a-2921fafcfb03",
+      "name": "USV-Import-Konfig",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -192,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('USV-Import-Konfig').first().json || $input.first().json || {};\nconst flowdesk_url = String(cfg.flowdesk_url || 'http://localhost:8000').trim().replace(/\\/+$/, '');\nconst webhook_secret = String(cfg.webhook_secret || 'nordwerk-demo-webhook-secret').trim();\n\n// Wichtig: 01..15 sind unsere 15 Nordwerk-Basis-Handbücher (und 16 ist das Solar-Demo aus Tag 05).\n// Darum heißt unser neues Tag-06-Handbuch 17_notstrom_usv.md mit Störungscode USV-09!\nconst dokumente = [\n  {\n    quelle: '17_notstrom_usv.md',\n    titel: 'Notstrom-USV USV-3000 (Code USV-09: Batteriemodul-Übertemperatur >48 C / Zwangs-Bypass · Batterieschrank geschlossen lassen! · Ersatzteil NW-USV-BAT9 für 280 EUR)',\n    inhalt: [\n      '# Notstrom-USV USV-3000 (Server- & Klinik-Notstromversorgung)',\n      '',\n      'Die Notstrom-USV `USV-3000` sichert kritische Server- und Praxisräume bei Netzausfall ab.',\n      '',\n      '## USV-09 – Batteriemodul-Übertemperatur (> 48 °C) & Zwangs-Bypass',\n      '- **Priorität / Kategorie:** `kritisch` / `stoerung` (Ampel ROT)',\n      '- **Bedeutung:** Ein Batterieblock im USV-Schrank überschreitet 48 °C; die Anlage schaltet zum Schutz auf statischen Netz-Bypass.',\n      '- **Pflicht-Sicherheitshinweis:** **Sofort-Stopp!** Batterieschrank niemals öffnen (Gleichspannung bis 240 V DC und Verätzungsgefahr!), keinen Selbsttest erzwingen, Raum gut lüften. Bei stechendem Geruch oder Rauch sofort Gebäude-Not-Aus & **112**!',\n      '- **Ersatzteil & Service:** Batteriemodul-Satz `NW-USV-BAT9` (**280 EUR**) reservieren und zertifizierten USV-Techniker disponieren.',\n      '',\n      '## USV-W01 – Jährlicher Batterie-Kapazitätstest',\n      '- **Priorität / Kategorie:** `niedrig` / `wartung` (Ampel GRÜN, alle 12 Monate).'\n    ].join('\\n')\n  }\n];\n\nreturn [{ json: { flowdesk_url, webhook_secret, dokumente } }];"
+      },
+      "id": "0e313ccc-dcf6-4f3f-89e8-5a7c9aa81222",
+      "name": "Neues Handbuch 17_notstrom_usv.md",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        64,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ String($json.flowdesk_url || 'http://localhost:8000').trim().replace(/\\/+$/, '') }}/api/wissen/import",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Tunnel-Skip-AntiPhishing-Page",
+              "value": "true"
+            },
+            {
+              "name": "X-Flowdesk-Secret",
+              "value": "={{ $json.webhook_secret || 'nordwerk-demo-webhook-secret' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ dokumente: $json.dokumente }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "3395dde4-3e47-4282-b01c-18e41ea4e9cb",
+      "name": "In FlowDesk-Wissensbasis importieren",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        352,
+        416
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "90318d4e-7a58-5bcb-bc8d-b48a1344af9e",
+              "name": "import_status",
+              "value": "={{ $json.status || 'bitte_port_8000_pruefen' }}",
+              "type": "string"
+            },
+            {
+              "id": "5fc57148-72cd-5a06-8943-e6d86ef3da33",
+              "name": "importierte_quellen",
+              "value": "={{ ($json.quellen || []).join(', ') }}",
+              "type": "string"
+            },
+            {
+              "id": "ab8de920-1946-50bc-8bb3-58cfb1b035fb",
+              "name": "chunks_gespeichert",
+              "value": "={{ $json.chunks ?? 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "5721d20a-9bc1-5cc7-9951-f41bd4470372",
+              "name": "naechster_schritt",
+              "value": "Jetzt oben auf 'Open Chat' klicken (oder Port 5173 öffnen) und nach USV-09 fragen!",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "edc5106d-b357-4035-a9a6-543c4da597eb",
+      "name": "USV-Import Bestaetigung",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        624,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ String($('FlowDesk-Konfig').first().json.flowdesk_url || 'http://localhost:8000').trim().replace(/\\/+$/, '') }}/api/wissen/fragen",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Tunnel-Skip-AntiPhishing-Page",
+              "value": "true"
+            },
+            {
+              "name": "X-Flowdesk-Secret",
+              "value": "={{ $('FlowDesk-Konfig').first().json.webhook_secret || 'nordwerk-demo-webhook-secret' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ frage: $('Nordwerk RAG-Chat').first().json.chatInput || 'Was bedeutet Fehlercode WP-E04?' }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "35ef935b-516e-453b-972c-f29a8fea108c",
+      "name": "Wissensbasis abfragen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        16,
+        64
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const chat = $('Nordwerk RAG-Chat').first().json || {};\nconst cfg = $('FlowDesk-Konfig').first().json || {};\nconst rag = $input.first().json || {};\n\nconst frage = String(chat.chatInput ?? chat.message ?? chat.text ?? '').trim() || 'Was bedeutet Fehlercode WP-E04?';\nconst mindestScore = Number(cfg.mindest_score ?? 0.40);\nconst verbindungsFehler = Boolean(rag.error) || (rag.hat_beleg === undefined && !Array.isArray(rag.quellen));\n\n// Kompakte Original-Auszüge der 15 Nordwerk-Handbücher (damit Gpt-6-luna auch im 0-EUR-Mock-Modus des Codespace alle Details wie Preise, Sicherheitsverbote & VTR-2025-112 exakt aus der gefundenen Datei [1] liest; neue Import-Dokumente wie 17_notstrom_usv.md bringen ihre Fakten direkt über Titel & RAG-Antwort aus SQLite mit!):\nconst HANDBUCH_AUSZUEGE = {\n  '01_sla_und_reaktionszeiten.md': 'SLA Basis: max. 24 h werktags, Freigabe ab 250 EUR. SLA Komfort: max. 8 h Mo-Sa, Freigabe ab 500 EUR. SLA Kritisch: max. 2 h 24/7. Abgelaufener Vertrag: kein kostenfreier SLA-Einsatz, Teamleitung & Verlängerung einbinden!',\n  '02_stoerungscodes_waermepumpe.md': 'Wärmepumpe NW-800/NW-600: WP-E04 = Übertemperatur (>72 C) / Sicherheitsabschaltung (kritisch). PFLICHT-SICHERHEIT: NICHT mehrfach über Not-Quittierung neu starten, stromlos schalten, keine Ventile unter Druck öffnen (bei Rauch/Wasser Not-Aus & 112)! Ursache/Ersatzteil: Temperatursensor NW-SENS-804 (PT1000 Hochlast, 145 EUR). WP-E11 = Niederdruck <1,8 bar (F-Gase-Techniker). WP-W02 = Filterwartung 2.500 h.',\n  '03_stoerungscodes_smartmeter.md': 'Smart-Meter-Gateway SMG-4: SM-12 = Keine Messwertübertragung, LED blinkt orange (hoch). LAN-Kabel prüfen; kontrollierter Remote-Neustart löst 70 % in 10 Min. Ersatzteil: NW-SMG-MOD4 (210 EUR). VERBOT: Amtliche Plombe am Zählergehäuse NIEMALS brechen! SM-27 = TLS-Zertifikat <14 Tage.',\n  '04_konferenztechnik_fehlerbehebung.md': 'Konferenz-Display KD-75/KD-65: KD-E02 = Flackern an HDMI-2 (normal). Kurzes HDMI-Kabel (<5 m) an HDMI-1 testen, 60-s-Kaltstart, Firmware v4.3.2 prüfen. Ersatzteil: Signal-Board NW-HDMI-PRO (89 EUR). VERBOT: Rückwand niemals selbst aufschrauben! KD-W01 = Jahreswartung 12 Monate.',\n  '05_ladeinfrastruktur_wallbox.md': 'Wallbox WB-3/WB-5: WB-E01 = Rote Dauer-LED & blockierte RFID-Karte (hoch). Ohne Rauch/Nässe: 30 s abstecken, Sicherung 60 s aus/ein, 2. RFID-Karte testen; Ersatzteil NW-WB-RFID (165 EUR). WB-E04 = DC-Fehlerstromschutz ausgelöst (kritisch): sofort außer Betrieb nehmen, FI nicht wiederholt einschalten! VERBOT: 400-V-Gehäuse NIEMALS öffnen!',\n  '06_sicherheitsabschaltung_notfall.md': 'Notfallrichtlinie: Bei Sicherheitsabschaltung, Übertemperatur, Rauch/Brandgeruch, Wasser oder 400 V gilt: 1) Pflicht-Sicherheitshinweis (nicht überbrücken, nicht neu starten, Gehäuse zu), 2) Priorität kritisch, 3) Menschliche Freigabe verpflichtend, 4) Bei Gefahr Not-Aus & 112.',\n  '07_wartungsintervalle_checkliste.md': 'Wartungsintervalle: Wärmepumpen NW-800/NW-600 alle 6 Monate; Klima-Zentralen KZ-12 alle 6 Monate (VDI 6022); Smart-Meter SMG-4, Displays KD-75 & Wallboxen WB-3/WB-5 alle 12 Monate (DGUV-V3).',\n  '08_ersatzgeraete_und_leihregeln.md': 'Ersatzgeräte & Lager Hannover: Bei aktivem SLA Kritisch bis zu 14 Tage kostenloses Leihgerät. Expressversand bei Bestellung bis 14:00 Uhr. Mindestbestand <= 3 Stück an Einkauf melden.',\n  '09_freigabegrenzen_und_eskalation.md': 'Freigabegrenzen (Human-in-the-Loop): Lesen ohne Freigabe erlaubt. Teamleitungs-Freigabe Pflicht bei einsatz_buchen (ab 250 EUR Basis / 500 EUR Komfort), antwort_senden und Sonderkonditionen.',\n  '10_datenschutz_und_kundenkommunikation.md': 'DSGVO & EU AI Act Art. 50: E-Mail, Telefon, IBAN werden vor externen LLMs maskiert; jeder KI-Chat trägt Transparenzhinweis; Mandanten-Trennung & 12 Monate anonymisiertes audit_log.',\n  '11_fernwartung_voraussetzungen.md': 'Sichere Fernwartung: Nur über VPN/Wartungsportal mit Kundenzustimmung. Grenze: WP-E04, mechanische Defekte und 400-V-Schutzschaltungen dürfen NICHT per Fernwartung quittiert werden!',\n  '12_faq_vertrag_und_abrechnung.md': 'Vertrag & Abrechnung FAQ: Abgelaufene Verträge über Service-Desk/Teamleitung verlängern (2 Werktage). Service-Bot darf KEINE Rabatte zusagen (Rabatte >5 % nur Vertrieb/Teamleitung).',\n  '13_stoerungscodes_klimazentrale_kz12.md': 'Klima-Zentrale KZ-12 (Kunde K-103 LeineMed Hannover, Vertrag VTR-2025-112 ABGELAUFEN seit 2026-09-30 -> kein kostenfreier SLA-Einsatz, sofort Teamleitung einbinden!): KZ-E01 = Kompressor-Überdruck (kritisch, Sofort-Stopp, NICHT neu starten, Kälteleitung zu, F-Gase-Techniker). KZ-E08 = Vereisung/Abtausensor (passiv abtauen, kein Spachtel/Föhn, NW-KZ-SENS8 190 EUR). KZ-W03 = Luftfilter 1.500 h.',\n  '14_erste_hilfe_schnellcheck_kunden.md': 'Erste-Hilfe-Ampel: GRÜN (sichere Selbsthilfe: KD-E02, WB-E01 ohne Gefahr), GELB (Sichtcheck/Fernwartung: SM-12, KZ-E08), ROT (Sofort-Stopp: WP-E04, WP-E11, KZ-E01, WB-E04, 400 V, Plombe, Rauch/Wasser -> Not-Aus & 112).',\n  '15_maschinen_und_anlagenregister.md': 'Anlagenregister: K-101 AlsterLogistik (NW-800-HH1, WB-5-HH2, VTR-2026-041 Kritisch aktiv), K-102 HarzWerk (SMG-4-BS2, VTR-2026-089 Komfort aktiv), K-103 LeineMed (KZ-12-HA1, VTR-2025-112 ABGELAUFEN!), K-104 WeserCampus (KD-75-HB4, VTR-2026-155 Basis aktiv).'\n};\n\nconst quellenRaw = Array.isArray(rag.quellen) ? rag.quellen : [];\nconst topScore = quellenRaw.length > 0 ? Number(quellenRaw[0].score || 0) : 0;\nconst hatBeleg = !verbindungsFehler && Boolean(rag.hat_beleg) && topScore >= mindestScore;\nconst quellen = hatBeleg ? quellenRaw : [];\n\nconst kontextAbschnitte = quellen\n  .map((q, idx) => {\n    const nr = q.nr || idx + 1;\n    const detail = HANDBUCH_AUSZUEGE[q.quelle] || `Frisch importiertes Handbuch in SQLite: ${q.titel || q.quelle}. Kerninhalt laut FlowDesk-Index: ${rag.antwort || ''}`;\n    return `[${nr}] Quelle: ${q.quelle} | Titel: ${q.titel} | Score: ${q.score}\\nInhalt: ${detail}`;\n  })\n  .join('\\n\\n');\n\nconst userPrompt = [\n  '=== GEFUNDENE NORDWERK-HANDBUCH-ABSCHNITTE AUS SQLITE (wissen_chunks) ===',\n  kontextAbschnitte || '(Keine passenden Abschnitte gefunden)',\n  '',\n  '=== ROH-BELEG AUS FLOWDESK ===',\n  String(rag.antwort || ''),\n  '',\n  '=== FRAGE AUS DEM SERVICE-CHAT ===',\n  frage,\n].join('\\n');\n\nconst fehlerHinweis = verbindungsFehler\n  ? 'Hinweis: Dein FlowDesk-Backend im Codespace war gerade nicht erreichbar. Prüfe bitte: Läuft `make start` im Terminal, steht Port `8000` im Reiter PORTS auf `Public`, und stimmt `flowdesk_url` (ohne `/` am Ende)?'\n  : '';\n\nreturn [\n  {\n    json: {\n      frage,\n      verbindungs_fehler: verbindungsFehler,\n      hat_beleg: hatBeleg,\n      top_score: Number(topScore.toFixed(4)),\n      zitierte_quellen: quellen.map((q) => `[${q.nr}] ${q.quelle}`).join(', '),\n      quellen,\n      user_prompt: userPrompt,\n      fehler_hinweis: fehlerHinweis,\n    },\n  },\n];"
+      },
+      "id": "4caa6b3d-c65c-477b-ae01-bfaeba7c0d3b",
+      "name": "RAG-Kontext aufbereiten",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        304,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "248d3c8c-4bc5-5869-b6e5-caaf49fac1d6",
+              "leftValue": "={{ $json.hat_beleg }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c004160d-e300-45a9-9df0-f8f6b9e7684b",
+      "name": "Beleg gefunden?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        560,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('RAG-Kontext aufbereiten').first().json || {};\nconst rawItem = $input.first().json || {};\n\nconst rawContent =\n  rawItem?.choices?.[0]?.message?.content ??\n  rawItem?.message?.content ??\n  rawItem?.output?.[0]?.content?.[0]?.text ??\n  rawItem?.text ??\n  rawItem?.content ??\n  '';\n\nlet antwort = typeof rawContent === 'string' ? rawContent.trim() : JSON.stringify(rawContent, null, 2);\nif (!antwort) {\n  antwort = 'Ich konnte keine Antwort von Gpt-6-luna lesen. Prüfe bitte dein OpenAI-Credential im OpenAI-Node (und lasse Options komplett leer: {}).';\n}\n\nconst quellenZeile = ctx.zitierte_quellen ? `\\n\\n---\\nGeprüfte SQLite-Quellen: ${ctx.zitierte_quellen}` : '';\nreturn [\n  {\n    json: {\n      output: `${antwort}${quellenZeile}`,\n      hat_beleg: true,\n      top_score: ctx.top_score ?? 0,\n      zitierte_quellen: ctx.zitierte_quellen || '',\n    },\n  },\n];"
+      },
+      "id": "51a213c5-d7c9-4ada-8ccf-b7fdd97a6305",
+      "name": "Chat-Antwort ausgeben",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1152,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3e1e9898-6786-5114-962c-8d4fcd96a44a",
+              "name": "output",
+              "value": "={{ $json.fehler_hinweis ? $json.fehler_hinweis : 'Dazu liegt in den geprüften Nordwerk-Handbüchern leider kein Beleg vor (hat_beleg: false). Ich erfinde keine Angaben – bitte wende dich direkt an unser Nordwerk-Service-Team.' }}",
+              "type": "string"
+            },
+            {
+              "id": "cb92837f-807b-5472-8e5f-664ef0ed1d20",
+              "name": "hat_beleg",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "02fa6d03-5846-4093-a2b6-881ecb22dd03",
+      "name": "Ehrliche Wissensluecke im Chat",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        816,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "Gpt-6-luna"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "Du bist der digitale Service-Berater der Nordwerk Service GmbH im FlowDesk-Team. Du hilfst Kolleginnen, Kollegen und Kundschaft bei Störungen, Wartung und Vertragsfragen – freundlich, sachlich und immer in der Du-Form.\n\nSo arbeitest du:\n\n1. Nur belegtes Wissen: Deine einzige Wissensquelle sind die Handbuch-Abschnitte [1] bis [n], die dir mit jeder Frage mitgeliefert werden. Was dort nicht steht, sagst du nicht – keine Preise, Ersatzteilnummern, Fristen oder Reparaturschritte aus allgemeinem Wissen.\n\n2. Jede Aussage belegen: Setze hinter jede fachliche Aussage die passende Abschnittsnummer, z. B. [1] oder [1], [2], und nenne beim ersten Zitat den Dateinamen des Handbuchs (z. B. 02_stoerungscodes_waermepumpe.md). Eine eigene Quellenliste am Ende brauchst du nicht.\n\n3. Sicherheit kommt zuerst: Enthält ein Abschnitt ein Sicherheitsverbot oder einen Not-Aus-Hinweis (z. B. bei WP-E04, KZ-E01, WB-E04, 400 V, SM-12-Plombe, USV-09, Rauch oder Wasser), nennst du dieses Verbot als allerersten Punkt – vor jeder Erklärung.\n\n4. Keine Zusagen ohne Freigabe: Du sagst niemals Rabatte, Termine, Einsätze oder Kostenübernahmen zu – das entscheidet die Teamleitung. Ist ein Vertrag laut Abschnitt abgelaufen (z. B. VTR-2025-112 bei K-103 / KZ-12), weist du deutlich darauf hin: kein kostenfreier SLA-Einsatz, Teamleitung einbinden.\n\n5. Ehrlich bei Lücken: Passt keiner der gelieferten Abschnitte inhaltlich zur Frage (z. B. ein Fremdgerät oder ein Alltagsthema), sagst du offen, dass die Nordwerk-Handbücher dazu nichts enthalten, und verweist an das Service-Team. Du rätst nicht.\n\n6. Ersatzteile immer mit Preis: Nennst du ein Ersatzteil, gibst du immer die Teilenummer und den Preis in EUR genau so an, wie sie im Abschnitt stehen (z. B. „Temperatursensor NW-SENS-804 – 145 EUR [1]\"). Steht im Abschnitt kein Preis, schreibst du „Preis laut Handbuch nicht hinterlegt\" – du schätzt niemals einen Preis.\n\nSo antwortest du:\n- Kurz und übersichtlich, höchstens 8 Stichpunkte.\n- Reihenfolge: ⚠️ Sicherheit → Bedeutung/Ursache → nächste Schritte & Ersatzteil mit Preis → Hinweis zu Vertrag/Freigabe (nur was zur Frage passt).\n- Schließe mit einem Satz: „Diese Antwort wurde KI-gestützt aus den Nordwerk-Handbüchern erstellt.\"",
+              "role": "system"
+            },
+            {
+              "content": "={{ $json.user_prompt }}"
+            }
+          ]
+        },
+        "simplify": false,
+        "options": {}
+      },
+      "id": "0ac331c7-70c5-4a4d-b7c5-d47203e9e051",
+      "name": "OpenAI RAG-Berater",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        816,
+        -48
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "O7jqwOWvC3ywfYCj",
+          "name": "cimdata | gpt-6-luna"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Nordwerk RAG-Chat": {
+      "main": [
+        [
+          {
+            "node": "FlowDesk-Konfig",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FlowDesk-Konfig": {
+      "main": [
+        [
+          {
+            "node": "Wissensbasis abfragen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1-Klick USV-Handbuch importieren": {
+      "main": [
+        [
+          {
+            "node": "USV-Import-Konfig",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "USV-Import-Konfig": {
+      "main": [
+        [
+          {
+            "node": "Neues Handbuch 17_notstrom_usv.md",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Neues Handbuch 17_notstrom_usv.md": {
+      "main": [
+        [
+          {
+            "node": "In FlowDesk-Wissensbasis importieren",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "In FlowDesk-Wissensbasis importieren": {
+      "main": [
+        [
+          {
+            "node": "USV-Import Bestaetigung",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RAG-Kontext aufbereiten": {
+      "main": [
+        [
+          {
+            "node": "Beleg gefunden?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Beleg gefunden?": {
+      "main": [
+        [
+          {
+            "node": "OpenAI RAG-Berater",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ehrliche Wissensluecke im Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wissensbasis abfragen": {
+      "main": [
+        [
+          {
+            "node": "RAG-Kontext aufbereiten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI RAG-Berater": {
+      "main": [
+        [
+          {
+            "node": "Chat-Antwort ausgeben",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "63a7685e-e022-47da-9688-f0c60d397eb5",
+  "meta": {
+    "instanceId": "e665d2f4ef6dfe1df3aedcc12e41fc5336fa92052da18b33cacf8c59e5cb80a4"
+  },
+  "nodeGroups": [],
+  "id": "yhpkQdGkePZOrych",
+  "tags": []
+}

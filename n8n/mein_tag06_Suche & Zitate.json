@@ -1,0 +1,281 @@
+{
+  "name": "[FlowDesk] Tag 06 · Übung 1 Start: Handbuch-Suche & Zitate [1]",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Tag 06 · Übung 1 (Start): Handbuch-Suche & Zitate `[1]`\n1. Starte im Codespace-Terminal `make start`, öffne im Reiter **PORTS** Port **`5173`** per **Weltkugel** und stelle Port **`8000`** per **Rechtsklick → `Port Visibility` → `Public`**.\n2. Trage deine *Forwarded Address* von Port `8000` (ohne `/` am Ende) in **`Testfrage & Konfig` → `flowdesk_url`** ein.\n3. **Etappe 1:** Teste `WP-E04` und `KZ-E01` (`hat_beleg: true`, Quelle `[1]`) + Gegencheck im Web-UI (`5173`, Tab *KI-Chat & Wissen*).\n4. **Etappe 2:** Baue dahinter die `If`-Weiche **`Beleg gefunden?`** (`={{ $json.hat_beleg }}` ist `true`) ein *(Quereinstieg: `Z_Tag06_Uebung1_Zwischenstand_Beleg_Weiche.json`)*.",
+        "height": 230,
+        "width": 920
+      },
+      "id": "2cf24606-8994-468a-a112-4aa847f73387",
+      "name": "Hinweis Tag 06 Uebung 1 Start",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -320,
+        -112
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "3a0899ba-7ca7-453b-be72-6378a6c1fba6",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -304,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0b488e91-3372-54df-9849-27d9d8bdfb75",
+              "name": "flowdesk_url",
+              "value": "http://localhost:8000",
+              "type": "string"
+            },
+            {
+              "id": "04a8334a-f601-5248-8bcc-97ce104d2bcb",
+              "name": "webhook_secret",
+              "value": "nordwerk-demo-webhook-secret",
+              "type": "string"
+            },
+            {
+              "id": "85fb0536-591e-53ec-92ad-9d26c30ad57c",
+              "name": "frage",
+              "value": "Wie bekomme ich beim Gabelstabler den Akku getauscht?",
+              "type": "string"
+            },
+            {
+              "id": "9f8578b7-33eb-5bdc-9f2d-26d9dd1b5131",
+              "name": "mindest_score",
+              "value": 0.4,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "55547053-9c84-42c7-adfc-e3e2401f67fa",
+      "name": "Testfrage & Konfig",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -64,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ String($('Testfrage & Konfig').first().json.flowdesk_url || 'http://localhost:8000').trim().replace(/\\/+$/, '') }}/api/wissen/fragen",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Tunnel-Skip-AntiPhishing-Page",
+              "value": "true"
+            },
+            {
+              "name": "X-Flowdesk-Secret",
+              "value": "={{ $('Testfrage & Konfig').first().json.webhook_secret || 'nordwerk-demo-webhook-secret' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ frage: $json.frage }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "3831435f-5181-4450-9203-4ce201cbd700",
+      "name": "Handbuch in FlowDesk durchsuchen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        192,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Testfrage & Konfig').first().json || {};\nconst rag = $input.first().json || {};\nconst quellenRaw = Array.isArray(rag.quellen) ? rag.quellen : [];\nconst topScore = quellenRaw.length > 0 ? Number(quellenRaw[0].score || 0) : 0;\nconst mindestScore = Number(cfg.mindest_score ?? 0.40);\n\n// Echte Nordwerk-Treffer liegen deutlich >= 0.40 (z. B. WP-E04 ~ 0.88, KZ-E01 ~ 1.70).\n// Zufällige Einzelwort-Kollisionen (z. B. 'tausche' beim Gabelstapler ~ 0.37) filtern wir sauber heraus!\nconst hatBeleg = Boolean(rag.hat_beleg) && topScore >= mindestScore;\nconst quellen = hatBeleg ? quellenRaw : [];\nconst antwort = hatBeleg\n  ? String(rag.antwort || '')\n  : 'Dazu steht leider nichts in den geprüften Nordwerk-Handbüchern. Bitte wende dich direkt an unser Service-Team.';\n\nreturn [\n  {\n    json: {\n      frage: String(cfg.frage || ''),\n      hat_beleg: hatBeleg,\n      top_score: Number(topScore.toFixed(4)),\n      mindest_score: mindestScore,\n      platz1_quelle: quellen[0]?.quelle || 'keine_quelle',\n      antwort,\n      quellen,\n    },\n  },\n];"
+      },
+      "id": "a5a70635-2339-4906-a408-0434fbebee07",
+      "name": "RAG-Treffer pruefen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "e1d1a02e-925c-475c-9429-ca41cf1efab0",
+              "leftValue": "={{ $json.hat_beleg }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        672,
+        176
+      ],
+      "id": "b4cc9ab6-adc3-4c2b-b272-90a86f8587f6",
+      "name": "Beleg gefunden?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "414919ef-58e2-44c8-bae3-4f2c063207c7",
+              "name": "freigabe_typ",
+              "value": "direkt_mit_Quelle",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        896,
+        48
+      ],
+      "id": "22e65322-d340-44fe-8288-ff29d96fa131",
+      "name": "Belegte Antwort mit Quelle"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bdb0cf35-73b5-44bf-92f3-85fbb1fd9357",
+              "name": "freigabe_typ",
+              "value": "eskaliert_keine_Quelle",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        896,
+        304
+      ],
+      "id": "21f3db4b-1c44-474a-82ce-eaa8b4b4bbf1",
+      "name": "Ehrliche Wissenslücke melden"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Testfrage & Konfig",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Testfrage & Konfig": {
+      "main": [
+        [
+          {
+            "node": "Handbuch in FlowDesk durchsuchen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handbuch in FlowDesk durchsuchen": {
+      "main": [
+        [
+          {
+            "node": "RAG-Treffer pruefen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RAG-Treffer pruefen": {
+      "main": [
+        [
+          {
+            "node": "Beleg gefunden?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Beleg gefunden?": {
+      "main": [
+        [
+          {
+            "node": "Belegte Antwort mit Quelle",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ehrliche Wissenslücke melden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "36f54542-e2d4-422d-a382-e5002e41916a",
+  "meta": {
+    "instanceId": "e665d2f4ef6dfe1df3aedcc12e41fc5336fa92052da18b33cacf8c59e5cb80a4"
+  },
+  "nodeGroups": [],
+  "id": "QKCxkbyCPwMWeHuW",
+  "tags": []
+}

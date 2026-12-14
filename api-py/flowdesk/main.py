@@ -1,6 +1,7 @@
 """FastAPI-Einstiegspunkt für FlowDesk (Python-Backend, Port 8000 inkl. /mock/v1-Brücke & SSE-Streaming)."""
 from __future__ import annotations
 
+import hmac
 import json
 from pathlib import Path
 from typing import Any
@@ -152,6 +153,22 @@ def wissen_route(body: dict[str, Any], request: Request) -> dict[str, Any]:
     if not frage:
         raise HTTPException(status_code=422, detail="Feld 'frage' darf nicht leer sein")
     return rag.wissen_beantworten(CONN, frage)
+
+
+@app.post("/api/wissen/import", status_code=201)
+def wissen_import_route(
+    body: dict[str, Any],
+    x_flowdesk_secret: str | None = Header(default=None),
+) -> dict[str, Any]:
+    expected = webhooks.webhook_secret()
+    if not expected or not hmac.compare_digest((x_flowdesk_secret or "").strip(), expected):
+        db.audit_schreiben(CONN, "extern_import", "wissen_import", "api/wissen/import", "abgelehnt_401")
+        raise HTTPException(status_code=401, detail="Ungültiges X-Flowdesk-Secret für Wissens-Import")
+    docs: Any = body["dokumente"] if "dokumente" in body else [body]
+    try:
+        return rag.wissen_dokumente_importieren(CONN, docs)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/api/anfragen/{anfrage_id}/agent")

@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from . import llm
+from . import db, llm
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -74,6 +74,77 @@ def wissensbasis_indexieren(
         )
     conn.commit()
     return len(eintraege)
+
+
+def wissen_dokumente_importieren(
+    conn: sqlite3.Connection,
+    dokumente: list[dict[str, Any]],
+    *,
+    chunk_groesse: int = 550,
+    ueberlappung: int = 80,
+) -> dict[str, Any]:
+    """Importiert externe Wissensdokumente idempotent (pro Quelle) in die RAG-Datenbank."""
+    if not isinstance(dokumente, list) or not dokumente:
+        raise ValueError("Liste 'dokumente' darf nicht leer sein.")
+
+    nach_quelle: dict[str, tuple[str, list[str]]] = {}
+    for idx, dok in enumerate(dokumente, 1):
+        if not isinstance(dok, dict):
+            raise ValueError(f"Dokument #{idx} muss ein JSON-Objekt sein.")
+        quelle = dok.get("quelle").strip() if isinstance(dok.get("quelle"), str) else ""
+        titel = dok.get("titel").strip() if isinstance(dok.get("titel"), str) else ""
+        raw_inhalt = dok.get("inhalt")
+        if not isinstance(raw_inhalt, str) or not raw_inhalt.strip():
+            raw_inhalt = dok.get("text")
+        inhalt = raw_inhalt.strip() if isinstance(raw_inhalt, str) else ""
+        fehlend = [
+            feld
+            for feld, wert in (("quelle", quelle), ("titel", titel), ("inhalt", inhalt))
+            if not wert
+        ]
+        if fehlend:
+            raise ValueError(f"Dokument #{idx}: Fehlende oder leere Pflichtfelder: {', '.join(fehlend)}")
+        chunks = text_chunken(inhalt, titel, chunk_groesse=chunk_groesse, ueberlappung=ueberlappung)
+        nach_quelle[quelle] = (titel, chunks)
+
+    # Basis-Wissensbasis zuerst initialisieren, falls noch leer (damit Basis-Dokumente nicht fehlen)
+    cnt = conn.execute("SELECT COUNT(*) FROM wissen_chunks").fetchone()[0]
+    if cnt == 0:
+        wissensbasis_indexieren(conn, chunk_groesse=chunk_groesse, ueberlappung=ueberlappung)
+
+    alle_chunks = [chunk for _, chunks in nach_quelle.values() for chunk in chunks]
+    vektoren = llm.embeddings_erzeugen(alle_chunks)
+
+    offset = 0
+    quellen: list[str] = []
+    gesamt_chunks = 0
+    for quelle, (titel, chunks) in nach_quelle.items():
+        doc_vektoren = vektoren[offset : offset + len(chunks)]
+        offset += len(chunks)
+        conn.execute("DELETE FROM wissen_chunks WHERE quelle = ?", (quelle,))
+        for abschnitt, (chunk, vec) in enumerate(zip(chunks, doc_vektoren), 1):
+            conn.execute(
+                "INSERT INTO wissen_chunks (quelle, titel, abschnitt, text, embedding_json) VALUES (?, ?, ?, ?, ?)",
+                (quelle, titel, abschnitt, chunk, json.dumps(vec)),
+            )
+        quellen.append(quelle)
+        gesamt_chunks += len(chunks)
+
+    conn.commit()
+    db.audit_schreiben(
+        conn,
+        "extern_import",
+        "wissen_import",
+        ",".join(quellen),
+        "ok",
+        {"dokumente": len(quellen), "chunks": gesamt_chunks},
+    )
+    return {
+        "status": "importiert",
+        "dokumente": len(quellen),
+        "chunks": gesamt_chunks,
+        "quellen": quellen,
+    }
 
 
 def _norm_umlaute(text: str) -> str:
