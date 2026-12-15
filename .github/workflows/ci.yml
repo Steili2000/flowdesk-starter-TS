@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: "22"
       - name: Abhängigkeiten installieren
-        run: cd api-ts && npm ci
+        run: cd api-ts && (npm ci || npm install --no-audit --no-fund)
       - name: Typecheck & Tests
         run: |
           cp .env.example .env
@@ -50,4 +50,4 @@ jobs:
           node-version: "22"
       - name: Install, Test & Build
         run: |
-          cd web && npm ci && npm test && npm run build
+          cd web && (npm ci || npm install --no-audit --no-fund) && npm test && npm run build

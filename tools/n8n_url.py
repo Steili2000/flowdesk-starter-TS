@@ -27,18 +27,23 @@ def _setze_port_sichtbarkeit(codespace_name: str, ziel: str) -> tuple[bool, str]
     sichtbarkeit = "public" if ziel == "offen" else "private"
     cmd = ["gh", "codespace", "ports", "visibility", f"8000:{sichtbarkeit}", "-c", codespace_name]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL, timeout=6)
     except FileNotFoundError:
         return (
             False,
-            "GitHub CLI ('gh') wurde nicht gefunden. Stelle Port 8000 im VS-Code-Reiter 'PORTS' per Rechtsklick um.",
+            "GitHub CLI ('gh') wurde nicht gefunden. Stelle Port 8000 einfach im VS-Code-Reiter 'PORTS' per Rechtsklick -> 'Port Visibility' -> 'Public'/'Private' um.",
+        )
+    except subprocess.TimeoutExpired:
+        return (
+            False,
+            "GitHub CLI ('gh') hat nicht rechtzeitig geantwortet (Timeout/fehlende Rechte). Stelle Port 8000 einfach im VS-Code-Reiter 'PORTS' per Rechtsklick -> 'Port Visibility' -> 'Public'/'Private' um.",
         )
     if proc.returncode != 0:
         err = (proc.stderr or proc.stdout or "").strip()
         return (
             False,
             f"Port-Umschaltung über 'gh' nicht erfolgreich ({err or 'Unbekannter Fehler'}). "
-            "Prüfe im Reiter 'PORTS' per Rechtsklick auf Port 8000 -> 'Port Visibility'.",
+            "Stelle Port 8000 einfach im VS-Code-Reiter 'PORTS' per Rechtsklick -> 'Port Visibility' -> 'Public'/'Private' um.",
         )
     return True, f"Port 8000 im Codespace '{codespace_name}' steht jetzt auf '{sichtbarkeit}'."
 
@@ -75,8 +80,12 @@ def main(argv: list[str] | None = None) -> int:
     elif args.privat:
         ok, msg = _setze_port_sichtbarkeit(codespace, "privat")
         print(msg)
-        print(f"  FlowDesk-URL (aktuell privat geschützt): {base_url}")
-        return 0 if ok else 1
+        if not ok:
+            print("  Tipp: Stelle Port 8000 jetzt im VS-Code-Reiter 'PORTS' per Rechtsklick -> 'Port Visibility' -> 'Private' um.")
+            print(f"  FlowDesk-URL (im Reiter 'PORTS' auf Private stellen): {base_url}")
+        else:
+            print(f"  FlowDesk-URL (aktuell privat geschützt): {base_url}")
+        return 0
 
     print("\n=== FlowDesk-Verbindung für die zentrale n8n-Kursinstanz ===")
     print(f"flowdesk_url (in n8n eintragen):  {base_url}")

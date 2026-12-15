@@ -8,10 +8,10 @@ from typing import Any
 
 from fastapi import Cookie, FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import betrieb, db, harness, llm, rag, sla, team, triage, webhooks, zugang
+from . import betrieb, db, harness, llm, rag, sla, support, team, triage, webhooks, zugang
 
 app = FastAPI(title="FlowDesk API (Python)", version="1.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
@@ -20,6 +20,7 @@ CONN = db.verbinden()
 if CONN.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='anfragen'").fetchone()[0] == 0:
     CONN.close()
     CONN = db.reset_datenbank()
+rag._sichere_azure_vektor_tabelle(CONN)
 
 RATE_LIMITER = betrieb.SlidingWindowRateLimiter()
 
@@ -171,6 +172,50 @@ def wissen_import_route(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@app.post("/api/vektor/import", status_code=201)
+def vektor_import_route(
+    body: dict[str, Any],
+    x_flowdesk_secret: str | None = Header(default=None),
+) -> dict[str, Any]:
+    expected = webhooks.webhook_secret()
+    if not expected or not hmac.compare_digest((x_flowdesk_secret or "").strip(), expected):
+        db.audit_schreiben(CONN, "extern_import", "vektor_import", "api/vektor/import", "abgelehnt_401")
+        raise HTTPException(status_code=401, detail="Ungültiges X-Flowdesk-Secret für Vektor-Import")
+    raw_clear = body.get("clear", True)
+    clear = False if (raw_clear is False or str(raw_clear).strip().lower() in {"false", "0", "nein"}) else bool(raw_clear)
+    eintraege: Any = body.get("eintraege")
+    try:
+        return rag.vektor_chunks_importieren(CONN, eintraege, clear=clear)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/vektor/suche")
+def vektor_suche_route(body: dict[str, Any]) -> dict[str, Any]:
+    frage = str(body.get("frage") or "").strip()
+    embedding: Any = body.get("embedding")
+    top_k: Any = body.get("top_k", 4)
+    raw_hybrid = body.get("hybrid", True)
+    hybrid = False if (raw_hybrid is False or str(raw_hybrid).strip().lower() in {"false", "0", "nein"}) else bool(raw_hybrid)
+    min_score: Any = body.get("min_score", 0.15)
+    try:
+        return rag.vektor_chunks_suchen(
+            CONN,
+            frage=frage,
+            embedding=embedding,
+            top_k=top_k,
+            hybrid=hybrid,
+            min_score=min_score,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/vektor/status")
+def vektor_status_route() -> dict[str, Any]:
+    return rag.vektor_chunks_status(CONN)
+
+
 @app.post("/api/anfragen/{anfrage_id}/agent")
 def agent_route(anfrage_id: str, request: Request) -> dict[str, Any]:
     _externen_zugriff_absichern(request)
@@ -258,6 +303,63 @@ def audit_export(flowdesk_session: str | None = Cookie(default=None)) -> dict[st
         return betrieb.compliance_audit_export(CONN, user)
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+# --- Customer-Support-Agent-Werkzeuge & Embedded-Chat-Proxy (Tag 07 / Woche 2) ---
+@app.get("/api/support/kunden")
+@app.get("/api/kunden")
+def support_kunden_route(suche: str = "") -> dict[str, Any]:
+    return support.kunden_suchen(CONN, suche=suche)
+
+
+@app.get("/api/support/ersatzteile")
+@app.get("/api/ersatzteile")
+def support_ersatzteile_route(suche: str = "") -> dict[str, Any]:
+    return support.ersatzteile_suchen(CONN, suche=suche)
+
+
+@app.get("/api/support/tickets")
+def support_tickets_route(kunde_id: str = "", suche: str = "", status: str = "") -> dict[str, Any]:
+    return support.tickets_suchen(CONN, kunde_id=kunde_id, suche=suche, status=status)
+
+
+@app.post("/api/support/ticket-anlegen", status_code=201)
+def support_ticket_anlegen_route(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return support.ticket_anlegen(CONN, body)
+    except KeyError as exc:
+        detail = exc.args[0] if exc.args else str(exc)
+        raise HTTPException(status_code=404, detail=detail) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/support/ticket-notiz")
+def support_ticket_notiz_route(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return support.ticket_notiz_hinzufuegen(CONN, body)
+    except KeyError as exc:
+        detail = exc.args[0] if exc.args else str(exc)
+        raise HTTPException(status_code=404, detail=detail) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/support/freigabe-anfordern", status_code=201)
+def support_freigabe_anfordern_route(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return support.freigabe_anfordern(CONN, body)
+    except KeyError as exc:
+        detail = exc.args[0] if exc.args else str(exc)
+        raise HTTPException(status_code=404, detail=detail) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/n8n-chat-proxy")
+def n8n_chat_proxy_route(body: dict[str, Any]) -> JSONResponse:
+    code, payload = support.n8n_chat_weiterleiten(body)
+    return JSONResponse(status_code=code, content=payload)
 
 
 # Ausgeliefertes Frontend im Staging-Container (Tag 13)

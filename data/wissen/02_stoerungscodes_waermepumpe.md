@@ -12,3 +12,14 @@
 
 ## WP-W02 – Filterwartung fällig
 - **Bedeutung:** Betriebsstundenzähler erreicht 2.500 Stunden. Kein Sicherheitsrisiko, regulären Wartungstermin planen.
+
+## Erste-Hilfe-Schritte (was der Kunde sofort sicher prüfen darf)
+- Display-Code/LED aus Abstand ablesen und fotografieren; bei `WP-E04` Hauptschalter aus (stromlos), Abstand halten, 24/7-Bereitschaft rufen (bei Rauch, Brandgeruch oder starkem Wasseraustritt: Not-Aus & **112**); bei `WP-E11` aus lassen; bei `WP-W02` Termin im Portal anfragen.
+
+## Streng verboten (Sicherheit)
+- Bei `WP-E04` **niemals** mehrfach über den Not-Quittierungsschalter neu starten, Sicherheitsabschaltung nicht überbrücken, keine Fernwartungs-Quittierung, keine Absperrventile unter Druck öffnen und keine Eigenreparatur am Kältekreis (`WP-E11`, F-Gase-Pflicht!).
+
+## So beschreiben Kunden es in Mails
+- **`WP-E04`:** „Heizung piept / Wasser drunter / kalt“, „Vorlauf kochend heiß, rote Warnleuchte“.
+- **`WP-E11`:** „Gerät brummt ohne Leistung, Druck ganz niedrig“.
+- **`WP-W02`:** „Display zeigt Filtersymbol, läuft normal“.

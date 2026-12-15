@@ -265,7 +265,10 @@ def wissen_beantworten(conn: sqlite3.Connection, frage: str, *, top_k: int = 4, 
     text = resp["choices"][0]["message"].get("content") or ""
     return {
         "antwort": text,
-        "quellen": [{"nr": i, "quelle": t["quelle"], "titel": t["titel"], "score": t["score"]} for i, t in enumerate(treffer, 1)],
+        "quellen": [
+            {"nr": i, "quelle": t["quelle"], "titel": t["titel"], "score": t["score"], "text": t["text"]}
+            for i, t in enumerate(treffer, 1)
+        ],
         "hat_beleg": True,
     }
 
@@ -352,6 +355,204 @@ def retrieval_eval_ausfuehren(conn: sqlite3.Connection, *, top_k: int = 4, hybri
         "recall_at_k": round(treffer / max(len(faelle), 1), 3),
         "k": top_k,
         "verfehlt": verfehlt,
+    }
+
+
+# --- Tag 07: Persistente SQLite-Vektortabelle für externe Azure-Embeddings (z. B. 3072 Dim. aus n8n) ---
+def _sichere_azure_vektor_tabelle(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS azure_vektor_chunks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            quelle TEXT NOT NULL,
+            titel TEXT NOT NULL,
+            abschnitt INTEGER NOT NULL,
+            text TEXT NOT NULL,
+            dimensionen INTEGER NOT NULL,
+            embedding_json TEXT NOT NULL
+        )
+        """
+    )
+
+
+def _validiere_embedding(raw_vec: Any, kontext: str = "embedding") -> list[float]:
+    if not isinstance(raw_vec, list) or len(raw_vec) < 8:
+        raise ValueError(f"{kontext}: 'embedding' muss eine Zahlenliste mit mindestens 8 Dimensionen sein.")
+    vec: list[float] = []
+    for v in raw_vec:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):
+            raise ValueError(f"{kontext}: 'embedding' darf ausschließlich endliche Zahlen enthalten.")
+        vec.append(float(v))
+    return vec
+
+
+def vektor_chunks_importieren(
+    conn: sqlite3.Connection,
+    eintraege: list[dict[str, Any]],
+    *,
+    clear: bool = True,
+) -> dict[str, Any]:
+    """Speichert extern berechnete Embeddings (z. B. text-embedding-3-large aus n8n) dauerhaft in azure_vektor_chunks."""
+    _sichere_azure_vektor_tabelle(conn)
+    if not isinstance(eintraege, list) or not eintraege:
+        raise ValueError("Liste 'eintraege' darf nicht leer sein.")
+
+    aufbereitet: list[tuple[str, str, int, str, int, str]] = []
+    quellen_liste: list[str] = []
+    erwartete_dim: int | None = None
+
+    for idx, eintrag in enumerate(eintraege, 1):
+        if not isinstance(eintrag, dict):
+            raise ValueError(f"Eintrag #{idx} muss ein JSON-Objekt sein.")
+        raw_text = eintrag.get("text")
+        if not isinstance(raw_text, str) or not raw_text.strip():
+            raw_text = eintrag.get("inhalt")
+        text = raw_text.strip() if isinstance(raw_text, str) else ""
+        if not text:
+            raise ValueError(f"Eintrag #{idx}: Feld 'text' darf nicht leer sein.")
+
+        vec = _validiere_embedding(eintrag.get("embedding"), kontext=f"Eintrag #{idx}")
+        dim = len(vec)
+        if erwartete_dim is None:
+            erwartete_dim = dim
+        elif dim != erwartete_dim:
+            raise ValueError(
+                f"Eintrag #{idx}: Inkonsistente Embedding-Dimension ({dim} statt {erwartete_dim} im selben Import)."
+            )
+
+        raw_quelle = eintrag.get("quelle")
+        quelle = raw_quelle.strip() if isinstance(raw_quelle, str) and raw_quelle.strip() else "nordwerk_wissensdatei.txt"
+        raw_titel = eintrag.get("titel")
+        erste_zeile = text.splitlines()[0].lstrip("# ").strip()[:120] if text.splitlines() else quelle
+        titel = raw_titel.strip() if isinstance(raw_titel, str) and raw_titel.strip() else erste_zeile
+
+        raw_abschnitt = eintrag.get("abschnitt", idx)
+        try:
+            if isinstance(raw_abschnitt, bool):
+                raise ValueError("bool")
+            abschnitt = int(raw_abschnitt)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Eintrag #{idx}: Feld 'abschnitt' muss eine ganze Zahl sein.") from exc
+
+        aufbereitet.append((quelle, titel, abschnitt, text, dim, json.dumps(vec)))
+        if quelle not in quellen_liste:
+            quellen_liste.append(quelle)
+
+    assert erwartete_dim is not None
+    if clear:
+        conn.execute("DELETE FROM azure_vektor_chunks")
+    else:
+        for q in quellen_liste:
+            conn.execute("DELETE FROM azure_vektor_chunks WHERE quelle = ?", (q,))
+
+    conn.executemany(
+        "INSERT INTO azure_vektor_chunks (quelle, titel, abschnitt, text, dimensionen, embedding_json) VALUES (?, ?, ?, ?, ?, ?)",
+        aufbereitet,
+    )
+    conn.commit()
+    db.audit_schreiben(
+        conn,
+        "extern_import",
+        "vektor_import",
+        ",".join(quellen_liste),
+        "ok",
+        {"gespeichert": len(aufbereitet), "dimensionen": erwartete_dim, "clear": clear},
+    )
+    return {
+        "status": "gespeichert",
+        "gespeichert": len(aufbereitet),
+        "dimensionen": erwartete_dim,
+        "tabelle": "azure_vektor_chunks",
+    }
+
+
+def vektor_chunks_suchen(
+    conn: sqlite3.Connection,
+    *,
+    frage: str,
+    embedding: list[float],
+    top_k: int = 4,
+    hybrid: bool = True,
+    min_score: float = 0.15,
+) -> dict[str, Any]:
+    """Durchsucht azure_vektor_chunks per Kosinus-Ähnlichkeit (+ optionalem Hybrid-Schlüsselwort-Bonus)."""
+    _sichere_azure_vektor_tabelle(conn)
+    q_vec = _validiere_embedding(embedding, kontext="Suchanfrage")
+    q_dim = len(q_vec)
+    saubere_frage = str(frage or "").strip()
+
+    try:
+        if isinstance(top_k, bool):
+            raise ValueError("bool")
+        k_limit = max(1, int(top_k))
+        schwelle = float(min_score)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Parameter 'top_k' bzw. 'min_score' sind ungültig.") from exc
+
+    total_rows = int(conn.execute("SELECT COUNT(*) FROM azure_vektor_chunks").fetchone()[0])
+    rows = conn.execute(
+        "SELECT id, quelle, titel, abschnitt, text, dimensionen, embedding_json FROM azure_vektor_chunks WHERE dimensionen = ?",
+        (q_dim,),
+    ).fetchall()
+
+    kandidaten: list[dict[str, Any]] = []
+    for row in rows:
+        row_vec = json.loads(row["embedding_json"])
+        if len(row_vec) != q_dim:
+            continue
+        kosinus = kosinus_aehnlichkeit(q_vec, row_vec)
+        bonus = (0.20 * _schluesselwort_bonus(saubere_frage, row["text"])) if (hybrid and saubere_frage) else 0.0
+        score = kosinus + bonus
+        if score >= schwelle:
+            kandidaten.append(
+                {
+                    "quelle": row["quelle"],
+                    "titel": row["titel"],
+                    "abschnitt": row["abschnitt"],
+                    "score": score,
+                    "kosinus": kosinus,
+                    "text": row["text"],
+                }
+            )
+
+    kandidaten.sort(key=lambda x: x["score"], reverse=True)
+    auswahl = kandidaten[:k_limit]
+    treffer = [
+        {
+            "nr": i,
+            "quelle": t["quelle"],
+            "titel": t["titel"],
+            "abschnitt": t["abschnitt"],
+            "score": round(t["score"], 4),
+            "kosinus": round(t["kosinus"], 4),
+            "text": t["text"],
+        }
+        for i, t in enumerate(auswahl, 1)
+    ]
+    return {
+        "hat_beleg": len(treffer) > 0,
+        "anzahl_in_db": total_rows,
+        "dimensionen": q_dim,
+        "top_score": treffer[0]["score"] if treffer else 0.0,
+        "treffer": treffer,
+    }
+
+
+def vektor_chunks_status(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Liefert Füllstand, Dimensionen und Quellen der Tabelle azure_vektor_chunks."""
+    _sichere_azure_vektor_tabelle(conn)
+    count = int(conn.execute("SELECT COUNT(*) FROM azure_vektor_chunks").fetchone()[0])
+    dim_row = conn.execute("SELECT dimensionen FROM azure_vektor_chunks ORDER BY id DESC LIMIT 1").fetchone()
+    dim = int(dim_row["dimensionen"]) if dim_row else 0
+    quellen = [
+        str(r["quelle"])
+        for r in conn.execute("SELECT DISTINCT quelle FROM azure_vektor_chunks ORDER BY quelle").fetchall()
+    ]
+    return {
+        "tabelle": "azure_vektor_chunks",
+        "eintraege": count,
+        "dimensionen": dim,
+        "quellen": quellen,
     }
 
 
