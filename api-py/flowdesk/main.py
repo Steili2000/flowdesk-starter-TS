@@ -242,16 +242,12 @@ def freigaben_liste() -> list[dict[str, Any]]:
 @app.post("/api/freigaben/{freigabe_id}/entscheiden")
 def freigabe_entscheiden(freigabe_id: str, body: dict[str, Any], flowdesk_session: str | None = Cookie(default=None)) -> dict[str, Any]:
     user = zugang.sitzung_pruefen(CONN, flowdesk_session)
-    if user and not zugang.darf_zugreifen(user["rolle"], "freigaben_entscheiden"):
-        raise HTTPException(status_code=403, detail="Nur die Rolle 'teamleitung' darf Freigaben entscheiden.")
-    status_neu = str(body.get("status", ""))
-    if status_neu not in {"freigegeben", "abgelehnt"}:
-        raise HTTPException(status_code=422, detail="Status muss 'freigegeben' oder 'abgelehnt' sein.")
-    entscheider = user["email"] if user else "teamleitung-demo"
-    CONN.execute("UPDATE freigaben SET status = ?, entschieden_von = ? WHERE id = ?", (status_neu, entscheider, freigabe_id))
-    CONN.commit()
-    db.audit_schreiben(CONN, entscheider, f"freigabe_{status_neu}", freigabe_id, "erfolg")
-    return {"id": freigabe_id, "status": status_neu, "entschieden_von": entscheider}
+    try:
+        return support.freigabe_entscheiden_ausfuehren(CONN, freigabe_id, body, user=user)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/api/chat")
@@ -352,6 +348,33 @@ def support_freigabe_anfordern_route(body: dict[str, Any]) -> dict[str, Any]:
     except KeyError as exc:
         detail = exc.args[0] if exc.args else str(exc)
         raise HTTPException(status_code=404, detail=detail) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+# --- Tag 08: Modulare Repo-Skills & Deterministisches Hook-/Governance-Audit-Log ---
+@app.get("/api/support/skills")
+def support_skills_liste_route(suche: str = "", log: bool = False) -> dict[str, Any]:
+    return support.skills_abrufen(CONN, suche=suche, log=log)
+
+
+@app.post("/api/support/skills", status_code=201)
+def support_skill_speichern_route(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return support.skill_speichern(CONN, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/support/audit-log")
+def support_audit_log_route(limit: int = 60, suche: str = "") -> dict[str, Any]:
+    return support.audit_log_abrufen(CONN, limit=limit, suche=suche)
+
+
+@app.post("/api/support/audit-event", status_code=201)
+def support_audit_event_route(body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return support.audit_event_schreiben(CONN, body)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

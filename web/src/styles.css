@@ -883,3 +883,373 @@ button.stop {
   background: var(--danger-soft);
   color: var(--danger);
 }
+
+/* Tag 08: HITL-Freigabe-Callback, Repo-Skills & Governance-Audit-Log */
+.badge-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+.webhook-indicator.test {
+  color: var(--amber);
+}
+
+.webhook-indicator.test .dot {
+  background: var(--amber);
+  box-shadow: 0 0 0 3px var(--amber-soft);
+}
+
+.webhook-indicator.optional {
+  color: var(--muted);
+}
+
+.webhook-indicator.optional .dot {
+  background: #9aa5b1;
+}
+
+.hitl-webhook-box {
+  margin-bottom: 10px;
+  background: #fff;
+  border-color: #e4c9a8;
+}
+
+.hitl-idle-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.hitl-idle-collapse {
+  margin-top: 8px;
+}
+
+.hitl-idle-collapse .hitl-webhook-box {
+  margin-bottom: 0;
+}
+
+.btn-link-compact {
+  background: #fff;
+  color: var(--deep);
+  border: 1px solid #b6d6c8;
+  padding: 4px 9px;
+  font-size: 11.8px;
+  border-radius: 5px;
+}
+
+.btn-link-compact:hover {
+  background: var(--petrol-soft);
+}
+
+.hitl-feedback {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  margin-top: 8px;
+  margin-bottom: 10px;
+}
+
+.hitl-feedback-ok {
+  background: var(--green-soft);
+  border-left: 4px solid var(--green);
+  color: #184f3c;
+}
+
+.hitl-feedback-warn {
+  background: var(--amber-soft);
+  border-left: 4px solid var(--amber);
+  color: #7c4a0e;
+}
+
+.hitl-feedback-local {
+  background: var(--petrol-soft);
+  border-left: 4px solid var(--petrol);
+  color: var(--deep);
+}
+
+.hitl-feedback-close {
+  background: transparent;
+  color: inherit;
+  padding: 0 5px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.prompt-chip-tag08 {
+  background: var(--violet-soft);
+  color: #49366b;
+  border-color: #cec2e5;
+}
+
+.prompt-chip-tag08:hover {
+  background: #e2d8f2;
+}
+
+.trace-sys-hook {
+  background: var(--amber);
+  color: #fff;
+}
+
+.trace-sys-block {
+  background: var(--danger);
+  color: #fff;
+}
+
+.trace-sys-skill {
+  background: var(--petrol);
+  color: #fff;
+}
+
+/* Tab: Skills & Audit-Log */
+.skills-audit-split {
+  display: grid;
+  grid-template-columns: minmax(380px, 1.05fr) minmax(360px, 0.95fr);
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 1040px) {
+  .skills-audit-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.skills-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.template-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  padding: 9px 11px;
+  margin-bottom: 12px;
+}
+
+.template-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--deep);
+}
+
+.skill-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skill-form-row {
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+  gap: 10px;
+}
+
+@media (max-width: 680px) {
+  .skill-form-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+
+.form-field input,
+.form-field textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.form-field textarea {
+  font-family: Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.42;
+  resize: vertical;
+}
+
+.skill-msg-ok {
+  background: var(--green-soft);
+  border-left: 4px solid var(--green);
+  color: #184f3c;
+  padding: 8px 11px;
+  border-radius: 5px;
+  font-size: 12.8px;
+  font-weight: 600;
+}
+
+.skill-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.skills-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.skill-card {
+  border-left: 4px solid var(--petrol);
+}
+
+.skill-path {
+  font-size: 11.5px;
+  color: var(--muted);
+  background: #eef1f5;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.btn-compact {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.skill-desc {
+  margin: 6px 0 8px;
+  font-size: 13.5px;
+  line-height: 1.42;
+}
+
+.kw-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.kw-chip {
+  background: var(--petrol-soft);
+  color: var(--deep);
+  border: 1px solid #c9dce7;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.skill-rules-details {
+  font-size: 12.5px;
+}
+
+.audit-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.audit-search input {
+  min-width: 240px;
+}
+
+.audit-filter-pills {
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: 78vh;
+  overflow-y: auto;
+  padding-right: 3px;
+}
+
+.audit-row {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  padding: 9px 11px;
+  font-size: 12.5px;
+}
+
+.audit-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: Consolas, monospace;
+}
+
+.audit-badge-hook-block {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid #e6b8b8;
+}
+
+.audit-badge-hook-mask {
+  background: var(--amber-soft);
+  color: #9e5c11;
+  border: 1px solid #ebd0b0;
+}
+
+.audit-badge-skill {
+  background: var(--petrol-soft);
+  color: var(--deep);
+  border: 1px solid #bfd5e2;
+}
+
+.audit-badge-hitl-ok {
+  background: var(--green-soft);
+  color: var(--green);
+  border: 1px solid #b8decb;
+}
+
+.audit-badge-hitl-warn {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border: 1px solid #ebd0b0;
+}
+
+.audit-badge-support {
+  background: #e8eef7;
+  color: #1f4b82;
+  border: 1px solid #c5d4ea;
+}
+
+.audit-time {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.audit-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  color: #2c3744;
+  margin-top: 2px;
+}
+
+.audit-details-json {
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 6px 8px;
+  margin: 6px 0 0;
+  font-family: Consolas, monospace;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}

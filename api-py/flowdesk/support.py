@@ -9,9 +9,13 @@ import sqlite3
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from . import db
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SKILLS_DIR = REPO_ROOT / "skills"
 
 SLA_REAKTIONSZEIT_H: dict[str, int] = {"Kritisch": 2, "Komfort": 8, "Basis": 24}
 SLA_FREIGABE_AB_EUR: dict[str, int] = {"Basis": 250, "Komfort": 500, "Kritisch": 500}
@@ -408,12 +412,15 @@ def ticket_notiz_hinzufuegen(conn: sqlite3.Connection, body: dict[str, Any]) -> 
     echte_id = str(row["id"])
     neuer_text = f"{row['text']}\n[Chat-Protokoll]: {notiz}"
 
-    status_raw = _norm(body.get("neuer_status") or "").replace(" ", "_").replace("-", "_")
+    status_raw = _norm(body.get("neuer_status") or body.get("status") or "").replace(" ", "_").replace("-", "_")
     status_map = {
         "neu": "neu",
         "in_pruefung": "in_pruefung",
         "pruefung": "in_pruefung",
-        "in_bearbeitung": "in_pruefung",
+        "in_bearbeitung": "in_bearbeitung",
+        "bearbeitung": "in_bearbeitung",
+        "eskaliert": "eskaliert",
+        "abgelehnt": "abgelehnt",
         "geloest": "geloest",
         "erledigt": "geloest",
     }
@@ -732,3 +739,508 @@ def n8n_chat_weiterleiten(body: dict[str, Any], *, timeout_sekunden: float = 120
             "Ist der n8n-Workflow auf Active gestellt bzw. läuft 'Listen for test event' und stimmt deine Webhook-URL?"
         )
         return 502, {"ok": False, "fehler": hinweis, "detail": hinweis}
+
+
+# --- Tag 08: Modulare Repo-Skills, Governance-Audit-Log & HITL-Freigabe-Callback ---
+
+def _frontmatter_aufteilen(raw: str) -> tuple[str, str]:
+    cleaned = raw.replace("\r\n", "\n")
+    m = re.match(r"^\s*---\s*\n(.*?)\n---\s*(?:\n(.*))?$", cleaned, flags=re.DOTALL)
+    if not m:
+        return "", cleaned.strip()
+    return m.group(1), (m.group(2) or "").strip()
+
+
+def _keywords_normalisieren(raw_kw: Any) -> list[str]:
+    ergebnis: list[str] = []
+    gesehen: set[str] = set()
+
+    def _aufnehmen(kandidat: str) -> None:
+        sauber = kandidat.strip().strip("\"'").strip()
+        if sauber and sauber.lower() not in gesehen:
+            gesehen.add(sauber.lower())
+            ergebnis.append(sauber)
+
+    if isinstance(raw_kw, list):
+        for elem in raw_kw:
+            if elem is not None:
+                _aufnehmen(str(elem))
+        return ergebnis
+
+    if isinstance(raw_kw, str):
+        s = raw_kw.strip()
+        if not s:
+            return []
+        if s.startswith("[") and s.endswith("]"):
+            try:
+                parsed = json.loads(s)
+                if isinstance(parsed, list):
+                    return _keywords_normalisieren(parsed)
+            except Exception:
+                pass
+            s = s[1:-1]
+        for teil in re.split(r"[,;\n]+", s):
+            _aufnehmen(teil)
+        return ergebnis
+
+    return []
+
+
+def _frontmatter_felder_parsen(frontmatter: str, fallback_name: str = "") -> tuple[str, str, list[str]]:
+    if not frontmatter.strip():
+        return fallback_name, "", []
+
+    m_name = re.search(r"^name:\s*(.+)$", frontmatter, flags=re.MULTILINE)
+    name = m_name.group(1).strip().strip("\"'") if m_name else fallback_name
+
+    m_desc = re.search(r"^description:\s*(.+)$", frontmatter, flags=re.MULTILINE)
+    description = m_desc.group(1).strip().strip("\"'") if m_desc else ""
+
+    keywords: list[str] = []
+    m_kw_arr = re.search(r"^trigger_keywords:\s*\[([^\]]*)\]", frontmatter, flags=re.MULTILINE)
+    if m_kw_arr:
+        keywords = _keywords_normalisieren("[" + m_kw_arr.group(1) + "]")
+    else:
+        m_kw_blk = re.search(r"^trigger_keywords:\s*\n((?:[ \t]*-[ \t]*.+\n?)+)", frontmatter, flags=re.MULTILINE)
+        if m_kw_blk:
+            items = [re.sub(r"^[ \t]*-[ \t]*", "", z) for z in m_kw_blk.group(1).splitlines() if z.strip()]
+            keywords = _keywords_normalisieren(items)
+        else:
+            m_kw_line = re.search(r"^trigger_keywords:\s*(.+)$", frontmatter, flags=re.MULTILINE)
+            if m_kw_line:
+                keywords = _keywords_normalisieren(m_kw_line.group(1))
+
+    return name or fallback_name, description, keywords
+
+
+def _skill_datei_parsen(skill_md: Path) -> dict[str, Any]:
+    raw = skill_md.read_text(encoding="utf-8").replace("\r\n", "\n")
+    ordner_name = skill_md.parent.name
+    frontmatter, regeln = _frontmatter_aufteilen(raw)
+    name, description, keywords = _frontmatter_felder_parsen(frontmatter, fallback_name=ordner_name)
+    return {
+        "name": name or ordner_name,
+        "pfad": f"skills/{ordner_name}/SKILL.md",
+        "description": description,
+        "trigger_keywords": keywords,
+        "regeln": regeln,
+        "inhalt": raw,
+    }
+
+
+def skills_abrufen(
+    conn: sqlite3.Connection,
+    suche: str = "",
+    log: bool = False,
+    *,
+    skills_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Liest alle modularen Repo-Skills (skills/*/SKILL.md) und matcht Umlaut-tolerant gegen Stichwörter oder Kundennachrichten."""
+    ordner = skills_dir if skills_dir is not None else SKILLS_DIR
+    suche_clean = (suche or "").strip()
+
+    alle: list[dict[str, Any]] = []
+    if ordner.exists():
+        for skill_md in sorted(ordner.glob("*/SKILL.md"), key=lambda p: p.parent.name):
+            alle.append(_skill_datei_parsen(skill_md))
+
+    if _ist_leer_filter(suche_clean):
+        treffer = list(alle)
+    else:
+        q_norm = _norm(suche_clean)
+        treffer = []
+        for s in alle:
+            kw_im_suchtext = any(_norm(kw) and _norm(kw) in q_norm for kw in s["trigger_keywords"])
+            suchtext_im_skill = _passt_suche(
+                suche_clean,
+                s["name"],
+                s["description"],
+                " ".join(s["trigger_keywords"]),
+                s["inhalt"],
+            )
+            if kw_im_suchtext or suchtext_im_skill:
+                treffer.append(s)
+
+    if log and not _ist_leer_filter(suche_clean) and len(treffer) > 0:
+        db.audit_schreiben(
+            conn,
+            "support_agent",
+            "skill_geladen",
+            ",".join(s["name"] for s in treffer),
+            "erfolg",
+            {"suche": suche_clean[:120], "anzahl": len(treffer)},
+        )
+
+    return {
+        "gesamt_anzahl": len(alle),
+        "treffer_anzahl": len(treffer),
+        "gesucht_nach": suche_clean,
+        "passende_skill_namen": [s["name"] for s in treffer],
+        "skills": treffer,
+        "alle_skill_namen": [s["name"] for s in alle],
+    }
+
+
+def skill_speichern(
+    conn: sqlite3.Connection,
+    body: dict[str, Any],
+    *,
+    skills_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Validiert und schreibt eine modulare skills/<slug>/SKILL.md-Datei kompatibel mit harness.skills_laden()."""
+    ordner = (skills_dir if skills_dir is not None else SKILLS_DIR).resolve()
+
+    raw_name = str(body.get("name") or "").strip()
+    if not raw_name:
+        raise ValueError("Feld 'name' (Skill-ID / Slug) darf nicht leer sein.")
+    if ".." in raw_name or "/" in raw_name or "\\" in raw_name:
+        raise ValueError("Ungültiger Skill-Name: Pfad-Trenner oder '..' sind nicht erlaubt.")
+
+    slug = re.sub(r"\s+", "-", raw_name.lower())
+    slug = re.sub(r"-{2,}", "-", slug)
+    if not re.fullmatch(r"^[a-z0-9][a-z0-9-]{1,40}$", slug):
+        raise ValueError(
+            "Ungültiger Skill-Name. Erlaubt sind 2 bis 41 Zeichen aus Kleinbuchstaben, Ziffern und Bindestrich "
+            "(z. B. 'kulanz-und-retoure')."
+        )
+
+    raw_regeln_oder_inhalt = str(
+        body.get("regeln") if body.get("regeln") is not None else (body.get("inhalt") or "")
+    ).replace("\r\n", "\n").strip()
+    eingebettetes_fm, regeln_body = _frontmatter_aufteilen(raw_regeln_oder_inhalt)
+    _, emb_desc, emb_kw = _frontmatter_felder_parsen(eingebettetes_fm) if eingebettetes_fm else ("", "", [])
+
+    raw_desc = str(body.get("description") or "").strip() or emb_desc
+    description = re.sub(r"\s+", " ", raw_desc).strip()
+    if not description:
+        raise ValueError("Feld 'description' (Kurzbeschreibung) darf nicht leer sein.")
+
+    if not regeln_body.strip():
+        raise ValueError("Regeltext ('regeln' bzw. 'inhalt') darf nicht leer sein.")
+
+    raw_kw = body.get("trigger_keywords") if body.get("trigger_keywords") is not None else body.get("keywords")
+    kw_list = _keywords_normalisieren(raw_kw)
+    if not kw_list and emb_kw:
+        kw_list = emb_kw
+
+    ziel_ordner = (ordner / slug).resolve()
+    if ziel_ordner.parent != ordner:
+        raise ValueError("Ungültiger Zielpfad für Skill.")
+
+    kw_json = json.dumps(kw_list, ensure_ascii=False)
+    datei_inhalt = (
+        "---\n"
+        f"name: {slug}\n"
+        f"description: {description}\n"
+        f"trigger_keywords: {kw_json}\n"
+        "---\n\n"
+        f"{regeln_body.strip()}\n"
+    )
+
+    ziel_ordner.mkdir(parents=True, exist_ok=True)
+    skill_md = ziel_ordner / "SKILL.md"
+    skill_md.write_text(datei_inhalt, encoding="utf-8", newline="\n")
+
+    db.audit_schreiben(conn, "skill_builder", "skill_gespeichert", slug, "erfolg", {"keywords": kw_list})
+    return {
+        "status": "gespeichert",
+        "skill": _skill_datei_parsen(skill_md),
+    }
+
+
+def audit_log_abrufen(conn: sqlite3.Connection, limit: int = 60, suche: str = "") -> dict[str, Any]:
+    """Liest die neuesten Einträge aus audit_log inkl. sicher geparstem details_obj und Umlaut-tolerantem Suchfilter."""
+    try:
+        max_limit = max(1, min(int(limit), 500))
+    except (TypeError, ValueError):
+        max_limit = 60
+
+    suche_clean = (suche or "").strip()
+    abfrage_limit = max_limit if _ist_leer_filter(suche_clean) else max(max_limit * 10, 500)
+    rows = conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (abfrage_limit,)).fetchall()
+
+    liste: list[dict[str, Any]] = []
+    for r in rows:
+        raw_details = str(r["details_json"] if r["details_json"] is not None else "{}")
+        try:
+            parsed = json.loads(raw_details) if raw_details.strip() else {}
+            details_obj: dict[str, Any] = parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            details_obj = {}
+
+        ziel_val = str(r["ressource"] or "")
+        if not _ist_leer_filter(suche_clean) and not _passt_suche(
+            suche_clean,
+            r["akteur"],
+            r["aktion"],
+            ziel_val,
+            r["ergebnis"],
+            raw_details,
+        ):
+            continue
+
+        liste.append(
+            {
+                "id": int(r["id"]),
+                "zeitpunkt": str(r["zeitpunkt"]),
+                "akteur": str(r["akteur"]),
+                "aktion": str(r["aktion"]),
+                "ziel": ziel_val,
+                "ressource": ziel_val,
+                "ergebnis": str(r["ergebnis"]),
+                "details": raw_details,
+                "details_json": raw_details,
+                "details_obj": details_obj,
+            }
+        )
+        if len(liste) >= max_limit:
+            break
+
+    return {
+        "anzahl": len(liste),
+        "eintraege": liste,
+    }
+
+
+def audit_event_schreiben(conn: sqlite3.Connection, body: dict[str, Any]) -> dict[str, Any]:
+    """Schreibt ein deterministisches Hook- oder Governance-Ereignis aus n8n direkt in die SQLite-Tabelle audit_log."""
+    aktion = str(body.get("aktion") or "").strip()
+    if not aktion:
+        raise ValueError("Feld 'aktion' darf nicht leer sein.")
+
+    akteur = str(body.get("akteur") or "n8n_hook").strip() or "n8n_hook"
+    ziel = str(body.get("ziel") or body.get("ressource") or "chat").strip() or "chat"
+    ergebnis = str(body.get("ergebnis") or "erfolg").strip() or "erfolg"
+
+    raw_details = body.get("details")
+    if isinstance(raw_details, dict):
+        details_dict: dict[str, Any] = raw_details
+    elif isinstance(raw_details, str) and raw_details.strip():
+        try:
+            parsed = json.loads(raw_details)
+            details_dict = parsed if isinstance(parsed, dict) else {"wert": parsed}
+        except Exception:
+            details_dict = {"hinweis": raw_details.strip()}
+    elif raw_details is not None:
+        details_dict = {"wert": raw_details}
+    else:
+        details_dict = {}
+
+    db.audit_schreiben(conn, akteur, aktion, ziel, ergebnis, details_dict)
+    return {
+        "status": "protokolliert",
+        "akteur": akteur,
+        "aktion": aktion,
+        "ziel": ziel,
+        "ergebnis": ergebnis,
+    }
+
+
+def hitl_callback_ausfuehren(
+    conn: sqlite3.Connection,
+    *,
+    freigabe_id: str,
+    status_neu: str,
+    entscheider: str,
+    callback_webhook_url: str = "",
+    timeout_sekunden: float = 30.0,
+) -> dict[str, Any]:
+    """Sendet nach einer Teamleitungs-Entscheidung optional den asynchronen HITL-Callback an n8n (wirft niemals HTTP 500)."""
+    cb_url = str(callback_webhook_url or "").strip()
+    if not cb_url:
+        return {
+            "callback_ausgefuehrt": False,
+            "callback_hinweis": "Entscheidung lokal in SQLite gespeichert (keine n8n-Callback-URL angegeben).",
+            "callback_daten": {},
+        }
+    if not cb_url.startswith(("http://", "https://")):
+        return {
+            "callback_ausgefuehrt": False,
+            "callback_hinweis": (
+                "Entscheidung lokal in SQLite gespeichert (Callback-URL muss mit https:// oder http:// beginnen)."
+            ),
+            "callback_daten": {},
+        }
+
+    frg_row = conn.execute(
+        "SELECT anfrage_id, aktion, entwurf, begruendung FROM freigaben WHERE id = ?",
+        (freigabe_id,),
+    ).fetchone()
+    anfrage_id = str(frg_row["anfrage_id"] or "") if frg_row else ""
+    aktion = str(frg_row["aktion"] or "") if frg_row else ""
+    entwurf = str(frg_row["entwurf"] or "") if frg_row else ""
+    begruendung = str(frg_row["begruendung"] or "") if frg_row else ""
+
+    anf_row = (
+        conn.execute(
+            "SELECT kunde_id, betreff, prioritaet, status FROM anfragen WHERE id = ?",
+            (anfrage_id,),
+        ).fetchone()
+        if anfrage_id
+        else None
+    )
+    kunde_id = str(anf_row["kunde_id"] or "") if anf_row else ""
+    ticket_betreff = str(anf_row["betreff"] or "") if anf_row else ""
+    ticket_prioritaet = str(anf_row["prioritaet"] or "") if anf_row else ""
+    ticket_status = str(anf_row["status"] or "") if anf_row else ""
+
+    payload = {
+        "freigabe_id": freigabe_id,
+        "anfrage_id": anfrage_id,
+        "kunde_id": kunde_id,
+        "ticket_betreff": ticket_betreff,
+        "ticket_prioritaet": ticket_prioritaet,
+        "ticket_status": ticket_status,
+        "aktion": aktion,
+        "entwurf": entwurf,
+        "begruendung": begruendung,
+        "entscheidung": status_neu,
+        "status": status_neu,
+        "entschieden_von": entscheider,
+        "flowdesk_auto_url": flowdesk_auto_url_ermitteln(),
+    }
+
+    req = urllib.request.Request(
+        cb_url,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        method="POST",
+        headers={
+            "Content-Type": "application/json; charset=utf-8",
+            "Accept": "application/json",
+            "User-Agent": "FlowDesk-HITL-Callback/2.0",
+        },
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_sekunden) as resp:
+            http_code = int(getattr(resp, "status", 200))
+            raw_text = resp.read().decode("utf-8", errors="replace").strip()
+            callback_daten: dict[str, Any] = {}
+            if raw_text:
+                try:
+                    parsed: Any = json.loads(raw_text)
+                    if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
+                        callback_daten = parsed[0]
+                    elif isinstance(parsed, dict):
+                        callback_daten = parsed
+                    else:
+                        callback_daten = {"antwort": parsed}
+                except json.JSONDecodeError:
+                    callback_daten = {"rohtext": raw_text[:400]}
+
+            zusatz = str(
+                callback_daten.get("hinweis")
+                or callback_daten.get("message")
+                or callback_daten.get("output")
+                or ""
+            ).strip()
+            hinweis = (
+                f"n8n-Freigabe-Callback erfolgreich ausgeführt ({zusatz})."
+                if zusatz
+                else f"n8n-Freigabe-Callback erfolgreich ausgeführt (HTTP {http_code})."
+            )
+            db.audit_schreiben(
+                conn,
+                "n8n_hitl_callback",
+                "hitl_callback_ausgefuehrt",
+                freigabe_id,
+                "erfolg",
+                {"entscheidung": status_neu, "anfrage_id": anfrage_id, "http_status": http_code},
+            )
+            return {
+                "callback_ausgefuehrt": True,
+                "callback_hinweis": hinweis,
+                "callback_daten": callback_daten,
+            }
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace").strip()[:200]
+        except Exception:
+            err_body = ""
+        if exc.code == 404:
+            hinweis = (
+                "Freigabe in SQLite gespeichert, aber n8n meldete HTTP 404 (Callback-Webhook nicht aktiv). "
+                "Tipp: Stelle deinen n8n-Callback-Workflow auf Active oder starte 'Listen for test event'."
+            )
+        else:
+            hinweis = (
+                f"Freigabe in SQLite gespeichert, aber n8n-Callback meldete HTTP {exc.code}. "
+                "Prüfe in n8n die letzte Ausführung (Executions)."
+            )
+        if err_body:
+            hinweis = f"{hinweis} (n8n: {err_body})"
+        db.audit_schreiben(
+            conn,
+            "n8n_hitl_callback",
+            "hitl_callback_ausgefuehrt",
+            freigabe_id,
+            "fehler",
+            {"entscheidung": status_neu, "anfrage_id": anfrage_id, "n8n_status": exc.code},
+        )
+        return {
+            "callback_ausgefuehrt": False,
+            "callback_hinweis": hinweis,
+            "callback_daten": {"fehler": hinweis, "n8n_status": exc.code},
+        }
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        grund = getattr(exc, "reason", exc)
+        hinweis = (
+            f"Freigabe in SQLite gespeichert, aber n8n-Callback war nicht erreichbar ({grund}). "
+            "Prüfe deine Callback-Webhook-URL und ob der n8n-Workflow aktiv ist."
+        )
+        db.audit_schreiben(
+            conn,
+            "n8n_hitl_callback",
+            "hitl_callback_ausgefuehrt",
+            freigabe_id,
+            "fehler",
+            {"entscheidung": status_neu, "anfrage_id": anfrage_id, "fehler": str(grund)[:160]},
+        )
+        return {
+            "callback_ausgefuehrt": False,
+            "callback_hinweis": hinweis,
+            "callback_daten": {"fehler": hinweis},
+        }
+
+
+def freigabe_entscheiden_ausfuehren(
+    conn: sqlite3.Connection,
+    freigabe_id: str,
+    body: dict[str, Any],
+    *,
+    user: dict[str, Any] | None = None,
+    timeout_sekunden: float = 30.0,
+) -> dict[str, Any]:
+    """Entscheidet eine Freigabe (inkl. RBAC-Prüfung), speichert in SQLite und löst optional den n8n-HITL-Callback aus."""
+    from . import zugang
+
+    if user and not zugang.darf_zugreifen(user["rolle"], "freigaben_entscheiden"):
+        raise PermissionError("Nur die Rolle 'teamleitung' darf Freigaben entscheiden.")
+    status_neu = str(body.get("status", ""))
+    if status_neu not in {"freigegeben", "abgelehnt"}:
+        raise ValueError("Status muss 'freigegeben' oder 'abgelehnt' sein.")
+
+    entscheider = str(user["email"]) if user else "teamleitung-demo"
+    conn.execute(
+        "UPDATE freigaben SET status = ?, entschieden_von = ? WHERE id = ?",
+        (status_neu, entscheider, freigabe_id),
+    )
+    conn.commit()
+    db.audit_schreiben(conn, entscheider, f"freigabe_{status_neu}", freigabe_id, "erfolg")
+
+    callback_webhook_url = str(body.get("callback_webhook_url") or "").strip()
+    cb_ergebnis = hitl_callback_ausfuehren(
+        conn,
+        freigabe_id=freigabe_id,
+        status_neu=status_neu,
+        entscheider=entscheider,
+        callback_webhook_url=callback_webhook_url,
+        timeout_sekunden=timeout_sekunden,
+    )
+    return {
+        "id": freigabe_id,
+        "status": status_neu,
+        "entschieden_von": entscheider,
+        **cb_ergebnis,
+    }
