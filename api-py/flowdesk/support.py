@@ -724,6 +724,12 @@ def n8n_chat_weiterleiten(body: dict[str, Any], *, timeout_sekunden: float = 120
                 "n8n meldet HTTP 404 (Webhook nicht registriert). "
                 "Ist der n8n-Workflow auf Active gestellt bzw. läuft 'Listen for test event'?"
             )
+        elif exc.code == 500 and "There was a problem executing the workflow" in err_body:
+            hinweis = (
+                "n8n meldet HTTP 500 (Workflow-Ausführung abgebrochen). "
+                "Tipp: Falls auf n8n.cloud das Monatslimit (10.000 Production-Executions) erreicht ist, "
+                "nutze die Test-URL (/webhook-test/...) und klicke in n8n auf 'Listen for test event'."
+            )
         else:
             hinweis = (
                 f"n8n meldet HTTP {exc.code}. Prüfe in n8n die letzte Ausführung (Executions) – "
@@ -1162,6 +1168,12 @@ def hitl_callback_ausfuehren(
             hinweis = (
                 "Freigabe in SQLite gespeichert, aber n8n meldete HTTP 404 (Callback-Webhook nicht aktiv). "
                 "Tipp: Stelle deinen n8n-Callback-Workflow auf Active oder starte 'Listen for test event'."
+            )
+        elif exc.code == 500 and "There was a problem executing the workflow" in err_body:
+            hinweis = (
+                "Freigabe in SQLite gespeichert, aber n8n-Callback meldete HTTP 500. "
+                "Tipp: Falls auf n8n.cloud das Monatslimit (10.000 Production-Executions) erreicht ist, "
+                "nutze die Test-URL (/webhook-test/...) und klicke in n8n auf 'Listen for test event'."
             )
         else:
             hinweis = (

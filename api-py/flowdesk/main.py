@@ -11,10 +11,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import betrieb, db, harness, llm, rag, sla, support, team, triage, webhooks, zugang
+from . import betrieb, db, harness, llm, mcp_server, rag, sla, support, team, triage, webhooks, zugang
 
 app = FastAPI(title="FlowDesk API (Python)", version="1.0.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["Mcp-Session-Id"],
+)
 
 CONN = db.verbinden()
 if CONN.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='anfragen'").fetchone()[0] == 0:
@@ -383,6 +390,73 @@ def support_audit_event_route(body: dict[str, Any]) -> dict[str, Any]:
 def n8n_chat_proxy_route(body: dict[str, Any]) -> JSONResponse:
     code, payload = support.n8n_chat_weiterleiten(body)
     return JSONResponse(status_code=code, content=payload)
+
+
+# --- Tag 09 / Tag 10: Eingebauter Streamable-HTTP-MCP-Server auf Port 8000 (/mcp/lesen, /mcp/aktionen, /mcp) ---
+def _mcp_http_antwort(code: int, resp_body: Any) -> Response:
+    if resp_body is None:
+        return Response(status_code=code)
+    return JSONResponse(status_code=code, content=resp_body)
+
+
+@app.get("/mcp/status")
+def mcp_status_route() -> dict[str, Any]:
+    return mcp_server.mcp_status_uebersicht()
+
+
+@app.post("/mcp/lesen")
+@app.post("/mcp/lesen/", include_in_schema=False)
+async def mcp_lesen_post_route(request: Request) -> Response:
+    code, resp_body = mcp_server.streamable_http_verarbeiten(CONN, await request.body(), modus="lesen")
+    return _mcp_http_antwort(code, resp_body)
+
+
+@app.post("/mcp/aktionen")
+@app.post("/mcp/aktionen/", include_in_schema=False)
+async def mcp_aktionen_post_route(request: Request) -> Response:
+    code, resp_body = mcp_server.streamable_http_verarbeiten(CONN, await request.body(), modus="aktionen")
+    return _mcp_http_antwort(code, resp_body)
+
+
+@app.post("/mcp")
+@app.post("/mcp/", include_in_schema=False)
+async def mcp_alle_post_route(request: Request) -> Response:
+    code, resp_body = mcp_server.streamable_http_verarbeiten(CONN, await request.body(), modus="alle")
+    return _mcp_http_antwort(code, resp_body)
+
+
+@app.get("/mcp/lesen")
+@app.get("/mcp/lesen/", include_in_schema=False)
+@app.get("/mcp/aktionen")
+@app.get("/mcp/aktionen/", include_in_schema=False)
+@app.get("/mcp")
+@app.get("/mcp/", include_in_schema=False)
+def mcp_get_nicht_unterstuetzt() -> JSONResponse:
+    return JSONResponse(
+        status_code=405,
+        headers={"Allow": "POST, DELETE, OPTIONS"},
+        content={
+            "jsonrpc": "2.0",
+            "id": None,
+            "error": {
+                "code": -32000,
+                "message": (
+                    "Stateless Streamable-HTTP-MCP-Endpunkt (kein GET-SSE-Stream). "
+                    "Sende JSON-RPC-Anfragen per HTTP POST; Status-Übersicht unter GET /mcp/status."
+                ),
+            },
+        },
+    )
+
+
+@app.delete("/mcp/lesen")
+@app.delete("/mcp/lesen/", include_in_schema=False)
+@app.delete("/mcp/aktionen")
+@app.delete("/mcp/aktionen/", include_in_schema=False)
+@app.delete("/mcp")
+@app.delete("/mcp/", include_in_schema=False)
+def mcp_session_beenden() -> Response:
+    return Response(status_code=204)
 
 
 # Ausgeliefertes Frontend im Staging-Container (Tag 13)
