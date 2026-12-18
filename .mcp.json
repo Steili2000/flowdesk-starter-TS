@@ -1,9 +1,33 @@
 {
   "mcpServers": {
+    "nordwerk-mcp-lesen": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["-m", "flowdesk.mcp_server", "--modus", "lesen"],
+      "env": {
+        "PYTHONPATH": "api-py"
+      }
+    },
+    "nordwerk-mcp-freigabe": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["-m", "flowdesk.mcp_server", "--modus", "freigabe"],
+      "env": {
+        "PYTHONPATH": "api-py"
+      }
+    },
+    "nordwerk-mcp-aktionen": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["-m", "flowdesk.mcp_server", "--modus", "aktionen"],
+      "env": {
+        "PYTHONPATH": "api-py"
+      }
+    },
     "flowdesk-mcp": {
       "type": "stdio",
       "command": "python",
-      "args": ["-m", "flowdesk.mcp_server"],
+      "args": ["-m", "flowdesk.mcp_server", "--modus", "classic"],
       "env": {
         "PYTHONPATH": "api-py"
       }

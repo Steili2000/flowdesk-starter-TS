@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -32,16 +33,50 @@ rag._sichere_azure_vektor_tabelle(CONN)
 RATE_LIMITER = betrieb.SlidingWindowRateLimiter()
 
 
-def _externen_zugriff_absichern(request: Request) -> None:
+def _ist_vite_codespace_proxy(host: str, forwarded_host: str) -> bool:
+    cs = (os.environ.get("CODESPACE_NAME") or "").strip().lower()
+    if not cs or not forwarded_host:
+        return False
+    h = (host or "").strip().lower()
+    fh = forwarded_host.strip().lower()
+    ist_host_lokal = (not h) or any(h == lh or h.startswith(f"{lh}:") for lh in betrieb._LOKALE_HOSTS)
+    return ist_host_lokal and fh.startswith(f"{cs}-5173.")
+
+
+def _externen_zugriff_absichern(request: Request, *, immer_pruefen: bool = False) -> None:
+    host = request.headers.get("host", "")
+    forwarded_host = request.headers.get("x-forwarded-host", "")
+    eff_forwarded_host = "" if _ist_vite_codespace_proxy(host, forwarded_host) else forwarded_host
+    session_token = request.cookies.get("flowdesk_session")
+    secret_header = request.headers.get("x-flowdesk-secret")
+
     erlaubt, hinweis = betrieb.externer_llm_zugriff_erlaubt(
         CONN,
-        host=request.headers.get("host", ""),
-        forwarded_host=request.headers.get("x-forwarded-host", ""),
-        session_token=request.cookies.get("flowdesk_session"),
-        secret_header=request.headers.get("x-flowdesk-secret"),
+        host=host,
+        forwarded_host=eff_forwarded_host,
+        session_token=session_token,
+        secret_header=secret_header,
     )
     if not erlaubt:
         raise HTTPException(status_code=401, detail=hinweis)
+
+    if immer_pruefen and os.environ.get("CODESPACE_NAME", "").strip():
+        eff_host = (eff_forwarded_host or host).strip().lower()
+        ist_lokal = (not eff_host) or any(
+            eff_host == lh or eff_host.startswith(f"{lh}:") for lh in betrieb._LOKALE_HOSTS
+        )
+        hat_secret = bool(
+            secret_header and hmac.compare_digest(secret_header.strip(), webhooks.webhook_secret())
+        )
+        hat_sitzung = zugang.sitzung_pruefen(CONN, session_token) is not None
+        if not (ist_lokal or hat_secret or hat_sitzung):
+            raise HTTPException(
+                status_code=401,
+                detail=(
+                    "Externer Zugriff auf die lokale Claude-CLI über den öffentlichen Port 8000 ist gesperrt. "
+                    "Nutze das Split-Cockpit auf Port 5173 oder melde dich an."
+                ),
+            )
 
 
 @app.get("/health")
@@ -392,7 +427,70 @@ def n8n_chat_proxy_route(body: dict[str, Any]) -> JSONResponse:
     return JSONResponse(status_code=code, content=payload)
 
 
-# --- Tag 09 / Tag 10: Eingebauter Streamable-HTTP-MCP-Server auf Port 8000 (/mcp/lesen, /mcp/aktionen, /mcp) ---
+# --- Tag 10: Interner Support-Agent, 4-Schichten-Guardrail-Firewall, Traces & Qualitäts-Gate ---
+@app.post("/api/support/intern-agent")
+def support_intern_agent_route(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    azure_ok, _ = betrieb.externer_llm_zugriff_erlaubt(
+        CONN,
+        host=request.headers.get("host", ""),
+        forwarded_host=request.headers.get("x-forwarded-host", ""),
+        session_token=request.cookies.get("flowdesk_session"),
+        secret_header=request.headers.get("x-flowdesk-secret"),
+    )
+    try:
+        return support.interner_support_agent_ausfuehren(CONN, body, azure_erlaubt=azure_ok)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/support/traces")
+def support_traces_route(limit: int = 30) -> dict[str, Any]:
+    return support.traces_abrufen(limit=limit)
+
+
+@app.get("/api/support/qualitaets-gate")
+@app.post("/api/support/qualitaets-gate")
+def support_qualitaets_gate_route() -> dict[str, Any]:
+    return support.qualitaets_gate_cockpit(CONN)
+
+
+@app.get("/api/support/claude-status")
+@app.get("/api/support/cli-status")
+def support_claude_status_route() -> dict[str, Any]:
+    return support.claude_cli_status()
+
+
+@app.post("/api/support/claude-terminal")
+def support_claude_terminal_route(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    _externen_zugriff_absichern(request, immer_pruefen=True)
+    try:
+        return support.claude_terminal_mcp_ausfuehren(CONN, body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/support/cli-agent-stream")
+@app.post("/api/support/claude-terminal-stream")
+def support_cli_agent_stream_route(body: dict[str, Any], request: Request) -> StreamingResponse:
+    _externen_zugriff_absichern(request, immer_pruefen=True)
+    raw_msg_val = body.get("message") if body.get("message") is not None else body.get("chatInput")
+    if not str(raw_msg_val or "").strip():
+        raise HTTPException(status_code=422, detail="Feld 'message' darf nicht leer sein.")
+    mcp_profil = str(body.get("mcp_profil") or "nur_lesen").strip() or "nur_lesen"
+    if mcp_profil not in support.CLAUDE_MCP_PROFILE:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Ungültiges mcp_profil '{mcp_profil}'. Erlaubt: {', '.join(support.CLAUDE_MCP_PROFILE.keys())}.",
+        )
+    stream = support.cli_agent_mcp_stream(CONN, body)
+    return StreamingResponse(
+        stream,
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+# --- Tag 09 / Tag 10: Eingebauter Streamable-HTTP-MCP-Server auf Port 8000 (/mcp/lesen, /mcp/freigabe, /mcp/aktionen, /mcp) ---
 def _mcp_http_antwort(code: int, resp_body: Any) -> Response:
     if resp_body is None:
         return Response(status_code=code)
@@ -408,6 +506,13 @@ def mcp_status_route() -> dict[str, Any]:
 @app.post("/mcp/lesen/", include_in_schema=False)
 async def mcp_lesen_post_route(request: Request) -> Response:
     code, resp_body = mcp_server.streamable_http_verarbeiten(CONN, await request.body(), modus="lesen")
+    return _mcp_http_antwort(code, resp_body)
+
+
+@app.post("/mcp/freigabe")
+@app.post("/mcp/freigabe/", include_in_schema=False)
+async def mcp_freigabe_post_route(request: Request) -> Response:
+    code, resp_body = mcp_server.streamable_http_verarbeiten(CONN, await request.body(), modus="freigabe")
     return _mcp_http_antwort(code, resp_body)
 
 
@@ -427,6 +532,8 @@ async def mcp_alle_post_route(request: Request) -> Response:
 
 @app.get("/mcp/lesen")
 @app.get("/mcp/lesen/", include_in_schema=False)
+@app.get("/mcp/freigabe")
+@app.get("/mcp/freigabe/", include_in_schema=False)
 @app.get("/mcp/aktionen")
 @app.get("/mcp/aktionen/", include_in_schema=False)
 @app.get("/mcp")
@@ -451,6 +558,8 @@ def mcp_get_nicht_unterstuetzt() -> JSONResponse:
 
 @app.delete("/mcp/lesen")
 @app.delete("/mcp/lesen/", include_in_schema=False)
+@app.delete("/mcp/freigabe")
+@app.delete("/mcp/freigabe/", include_in_schema=False)
 @app.delete("/mcp/aktionen")
 @app.delete("/mcp/aktionen/", include_in_schema=False)
 @app.delete("/mcp")

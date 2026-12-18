@@ -1,9 +1,10 @@
-"""Tag 07 & Tag 09: FlowDesk MCP-Server (Model Context Protocol, JSON-RPC 2.0 über stdio & Streamable HTTP).
+"""Tag 07, Tag 09 & Tag 10: FlowDesk MCP-Server (Model Context Protocol, JSON-RPC 2.0 über stdio & Streamable HTTP).
 
-Ein standardisierter Werkzeug-Server für drei Clients:
+Ein standardisierter Werkzeug-Server für vier Clients:
 1. deinen eigenen FlowDesk-Agenten,
-2. deinen Coding-Assistenten im Codespace (.vscode/mcp.json / Claude Code),
-3. n8n MCP Client Tool (Streamable HTTP über Port 8000: /mcp/lesen, /mcp/aktionen, /mcp) oder den MCP Inspector.
+2. deinen Coding-Assistenten im Codespace (.vscode/mcp.json / Claude Code / OpenAI Codex),
+3. das Live Multi-CLI-Labor im Split-Cockpit (/mcp/lesen, /mcp/freigabe, /mcp/aktionen),
+4. n8n MCP Client Tool (Streamable HTTP über Port 8000) oder den MCP Inspector.
 """
 from __future__ import annotations
 
@@ -24,6 +25,20 @@ FLOWDESK_URL_PROP: dict[str, str] = {
         "Die im Kontext genannte aktive FlowDesk-Backend-URL ohne Schrägstrich am Ende "
         "(optional, z. B. https://xyz-8000.app.github.dev oder http://localhost:8000)"
     ),
+}
+
+_ANNOTATIONS_NUR_LESEN: dict[str, bool] = {
+    "readOnlyHint": True,
+    "destructiveHint": False,
+    "idempotentHint": True,
+    "openWorldHint": False,
+}
+
+_ANNOTATIONS_LOKALE_GOVERNANCE_AKTION: dict[str, bool] = {
+    "readOnlyHint": False,
+    "destructiveHint": False,
+    "idempotentHint": False,
+    "openWorldHint": False,
 }
 
 # --- Klassisches Tag-07-Profil (modus="classic", 100 % abwärtskompatibel für stdio & Kurstests) ---
@@ -276,6 +291,16 @@ MCP_AKTIONS_TOOLS: list[dict[str, Any]] = [
     },
 ]
 
+# --- Tag 10 Freigabe-Bus (modus="freigabe", exakt 1 HITL-Tool, 0 Direktbuchungs-/Ticket-Tools!) ---
+for _t in (*MCP_TOOLS, *MCP_LESE_TOOLS):
+    _t.setdefault("annotations", dict(_ANNOTATIONS_NUR_LESEN))
+for _t in MCP_AKTIONS_TOOLS:
+    _t.setdefault("annotations", dict(_ANNOTATIONS_LOKALE_GOVERNANCE_AKTION))
+
+MCP_FREIGABE_TOOLS: list[dict[str, Any]] = [
+    t for t in MCP_AKTIONS_TOOLS if t["name"] == "teamleitung_freigabe_anfordern"
+]
+
 MCP_ALLE_TOOLS: list[dict[str, Any]] = [*MCP_LESE_TOOLS, *MCP_AKTIONS_TOOLS, *MCP_TOOLS]
 
 _ALLE_BEKANNTEN_TOOL_NAMEN: frozenset[str] = frozenset(t["name"] for t in MCP_ALLE_TOOLS)
@@ -287,6 +312,8 @@ def _profil_fuer_modus(modus: str) -> tuple[str, list[dict[str, Any]]]:
         return "flowdesk-mcp", MCP_TOOLS
     if m == "lesen":
         return "nordwerk-mcp-lesen", MCP_LESE_TOOLS
+    if m == "freigabe":
+        return "nordwerk-mcp-freigabe", MCP_FREIGABE_TOOLS
     if m == "aktionen":
         return "nordwerk-mcp-aktionen", MCP_AKTIONS_TOOLS
     if m == "alle":
@@ -591,6 +618,14 @@ def mcp_status_uebersicht() -> dict[str, Any]:
                 "anzahl_tools": len(MCP_LESE_TOOLS),
                 "tools": [t["name"] for t in MCP_LESE_TOOLS],
             },
+            "freigabe": {
+                "pfad": "/mcp/freigabe",
+                "url": f"{base_url}/mcp/freigabe",
+                "server_name": "nordwerk-mcp-freigabe",
+                "modus": "freigabe",
+                "anzahl_tools": len(MCP_FREIGABE_TOOLS),
+                "tools": [t["name"] for t in MCP_FREIGABE_TOOLS],
+            },
             "aktionen": {
                 "pfad": "/mcp/aktionen",
                 "url": f"{base_url}/mcp/aktionen",
@@ -637,8 +672,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--modus",
         default="classic",
-        choices=("classic", "lesen", "aktionen", "alle"),
-        help="Werkzeug-Profil (classic, lesen, aktionen oder alle)",
+        choices=("classic", "lesen", "freigabe", "aktionen", "alle"),
+        help="Werkzeug-Profil (classic, lesen, freigabe, aktionen oder alle)",
     )
     cli_args = parser.parse_args()
     srv_name, srv_tools = _profil_fuer_modus(cli_args.modus)
